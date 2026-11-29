@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">قارئ المانجا</string>
+
+    <!-- Tabs (exactly five) -->
+    <string name="tab_latest">آخر التحديثات</string>
+    <string name="tab_favourites">المفضلة</string>
+    <string name="tab_home">المنزل</string>
+    <string name="tab_history">السجل</string>
+    <string name="tab_settings">الإعدادات</string>
+
+    <!-- Search -->
+    <string name="search_hint">ابحث عن مانجا، مانهوا، مانها…</string>
+    <string name="search_action">بحث</string>
+    <string name="search_searching">جارٍ البحث…</string>
+    <string name="search_no_results">لا توجد نتائج بعد</string>
+    <string name="search_failed_some">تعذّر الوصول إلى بعض المصادر</string>
+    <string name="search_chapters_count">%1$d فصل</string>
+
+    <!-- Common -->
+    <string name="loading">جارٍ التحميل…</string>
+    <string name="retry">إعادة المحاولة</string>
+    <string name="back">رجوع</string>
+    <string name="cancel">إلغاء</string>
+    <string name="save">حفظ</string>
+    <string name="delete">حذف</string>
+    <string name="rename">إعادة تسمية</string>
+    <string name="create">إنشاء</string>
+    <string name="done">تم</string>
+    <string name="error_generic">حدث خطأ: %1$s</string>
+    <string name="progress_percent">تمت قراءة %1$d%%</string>
+    <string name="empty_latest">لا توجد تحديثات بعد. أعد المحاولة.</string>
+    <string name="empty_favourites">لا توجد أعمال مفضلة بعد. افتح عملًا واضغط القلب.</string>
+    <string name="empty_home">لا يوجد شيء مُنزّل بعد.</string>
+    <string name="empty_history">لم تقرأ شيئًا بعد.</string>
+    <string name="still_searching">ما زال البحث جاريًا في مصادر أخرى…</string>
+
+    <!-- Favourites / lists -->
+    <string name="lists_all">الكل</string>
+    <string name="lists_new">قائمة جديدة</string>
+    <string name="lists_name_hint">اسم القائمة (مثال: أكشن)</string>
+    <string name="lists_manage">إدارة القوائم</string>
+    <string name="lists_add_to">إضافة إلى قائمة</string>
+    <string name="lists_delete_confirm">حذف هذه القائمة؟ الأعمال تبقى في المفضلة.</string>
+    <string name="favourite_add">إضافة إلى المفضلة</string>
+    <string name="favourite_remove">إزالة من المفضلة</string>
+
+    <!-- Home / downloads -->
+    <string name="home_storage_used">المُنزّل: %1$s</string>
+    <string name="home_chapter_cbz">ملف فصل (CBZ)</string>
+    <string name="home_delete_download">حذف التنزيل</string>
+
+    <!-- Work page -->
+    <string name="work_chapters">الفصول</string>
+    <string name="work_continue">متابعة القراءة</string>
+    <string name="work_start">بدء القراءة</string>
+    <string name="work_source">المصدر</string>
+    <string name="work_source_auto">تلقائي (الأكثر فصولًا)</string>
+    <string name="work_source_needs_captcha">يحتاج تحققًا</string>
+    <string name="work_locked">مقفل</string>
+    <string name="work_download">تنزيل</string>
+    <string name="work_downloading">جارٍ التنزيل… %1$d/%2$d</string>
+    <string name="work_downloaded">تم التنزيل</string>
+    <string name="work_download_failed">فشل التنزيل</string>
+    <string name="work_no_chapters">لم يتم العثور على فصول</string>
+    <string name="work_checking_sources">جارٍ فحص كل المصادر…</string>
+    <string name="work_status_ongoing">مستمر</string>
+    <string name="work_status_completed">مكتمل</string>
+    <string name="work_status_hiatus">متوقف مؤقتًا</string>
+    <string name="work_status_cancelled">ملغي</string>
+    <string name="work_status_unknown">غير معروف</string>
+    <string name="work_verify_source">تحقق</string>
+
+    <!-- Reader -->
+    <string name="reader_chapter">الفصل %1$s</string>
+    <string name="reader_page_of">%1$d / %2$d</string>
+    <string name="reader_locked_msg">هذا الفصل مقفل على المصدر.</string>
+    <string name="reader_session_msg">هذا المصدر يحتاج جلسة متصفح لفتح الصفحات.</string>
+    <string name="reader_challenge_msg">هذا المصدر يحتاج تحققًا قبل تحميل الصفحات.</string>
+    <string name="reader_verify_now">تحقق الآن</string>
+
+    <!-- Captcha -->
+    <string name="captcha_title">التحقق من المصدر</string>
+    <string name="captcha_hint">أكمل التحقق على الموقع ثم اضغط «تم». تُحفظ الكوكيز حتى لا يُطلب منك التحقق مرة أخرى.</string>
+    <string name="captcha_done">تم — حفظ الكوكيز</string>
+    <string name="captcha_saved">تم حفظ التحقق</string>
+
+    <!-- Settings hub -->
+    <string name="settings_reading">القراءة</string>
+    <string name="settings_reading_desc">وضع القراءة، أزرار الصوت، اتجاه الشاشة</string>
+    <string name="settings_appearance">المظهر</string>
+    <string name="settings_appearance_desc">الداكن / الفاتح ولون الثيم</string>
+    <string name="settings_language">اللغة</string>
+    <string name="settings_language_desc">لغة التطبيق</string>
+    <string name="settings_start_page">صفحة البداية</string>
+    <string name="settings_start_page_desc">الصفحة التي تظهر عند فتح التطبيق</string>
+    <string name="settings_storage">التنزيل والتخزين</string>
+    <string name="settings_storage_desc">مجلد التنزيل والتنظيم والمساحة</string>
+    <string name="settings_backup">النسخ الاحتياطي</string>
+    <string name="settings_backup_desc">نسخ يدوي وتلقائي</string>
+    <string name="settings_sources">المصادر</string>
+    <string name="settings_sources_desc">تشغيل المصادر أو إيقافها والمصدر المفضل</string>
+
+    <!-- Settings: reading -->
+    <string name="reading_mode">وضع القراءة</string>
+    <string name="reading_mode_rtl">من اليمين إلى اليسار</string>
+    <string name="reading_mode_ltr">من اليسار إلى اليمين</string>
+    <string name="reading_mode_vertical">عمودي (صفحة صفحة)</string>
+    <string name="reading_mode_webtoon">ويب تون (متصل)</string>
+    <string name="volume_keys">تقليب الصفحات بأزرار الصوت</string>
+    <string name="volume_keys_off">إيقاف</string>
+    <string name="volume_keys_up_down">رفع / خفض الصوت</string>
+    <string name="volume_keys_left_right">أزرار الصوت كيمين / يسار</string>
+    <string name="orientation">اتجاه الشاشة</string>
+    <string name="orientation_free">يدور مع الجهاز</string>
+    <string name="orientation_portrait">ثابت عمودي</string>
+    <string name="orientation_landscape">ثابت أفقي</string>
+
+    <!-- Settings: appearance -->
+    <string name="appearance_mode">الثيم</string>
+    <string name="appearance_dark">داكن</string>
+    <string name="appearance_light">فاتح</string>
+    <string name="appearance_color">اللون</string>
+    <string name="color_white">أبيض</string>
+    <string name="color_blue">أزرق</string>
+    <string name="color_red">أحمر</string>
+    <string name="color_green">أخضر</string>
+    <string name="color_purple">بنفسجي</string>
+    <string name="color_pink">وردي</string>
+    <string name="color_white_dark_only">الأبيض متاح في الوضع الداكن فقط</string>
+
+    <!-- Settings: language -->
+    <string name="language_auto">تلقائي (النظام)</string>
+    <string name="language_manual">اختر اللغة</string>
+    <string name="language_note">اللغات التي لا تملك ترجمة كاملة بعد تظهر بالإنجليزية.</string>
+
+    <!-- Settings: storage -->
+    <string name="storage_folder">مجلد التنزيل</string>
+    <string name="storage_folder_default">الافتراضي (Downloads/MangaReader)</string>
+    <string name="storage_folder_choose">اختيار مجلد…</string>
+    <string name="storage_move">نقل التنزيلات إلى المجلد الجديد</string>
+    <string name="storage_moved">تم نقل التنزيلات</string>
+    <string name="storage_layout">تنظيم الملفات</string>
+    <string name="storage_layout_per_work">مجلد لكل عمل</string>
+    <string name="storage_layout_single">مجلد مجموعة واحد</string>
+    <string name="storage_usage">استخدام التخزين</string>
+    <string name="storage_usage_text">%1$s من %2$s</string>
+
+    <!-- Settings: backup -->
+    <string name="backup_manual">نسخ احتياطي يدوي</string>
+    <string name="backup_export">تصدير نسخة…</string>
+    <string name="backup_import">استيراد نسخة…</string>
+    <string name="backup_exported">تم تصدير النسخة</string>
+    <string name="backup_imported">تمت استعادة النسخة</string>
+    <string name="backup_auto">النسخ الاحتياطي التلقائي</string>
+    <string name="backup_off">إيقاف</string>
+    <string name="backup_daily">يوميًا</string>
+    <string name="backup_weekly">أسبوعيًا</string>
+    <string name="backup_monthly">شهريًا</string>
+    <string name="backup_last">آخر نسخة: %1$s</string>
+    <string name="backup_never">لا توجد نسخة بعد</string>
+
+    <!-- Settings: sources -->
+    <string name="sources_preferred">المصدر المفضل</string>
+    <string name="sources_preferred_auto">تلقائي (الأكثر فصولًا يفوز)</string>
+    <string name="sources_note">كل المصادر تعمل افتراضيًا. إيقاف مصدر يزيله من البحث وآخر التحديثات وفحص الأعمال.</string>
+    <string name="sources_verify">تحقق</string>
+    <string name="read">اقرأ</string>
+    <string name="reader_prev_chapter">الفصل السابق</string>
+    <string name="reader_next_chapter">الفصل التالي</string>
+    <string name="reader_no_pages">لا توجد صفحات لهذا الفصل.</string>
+    <string name="sources_enabled">المصادر المفعّلة</string>
+    <string name="work_pin_source">ثبّت هذا المصدر لهذا العمل</string>
+</resources>

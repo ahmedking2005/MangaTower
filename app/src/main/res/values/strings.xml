@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Manga Reader</string>
+
+    <!-- Tabs (exactly five) -->
+    <string name="tab_latest">Latest</string>
+    <string name="tab_favourites">Favourites</string>
+    <string name="tab_home">Home</string>
+    <string name="tab_history">History</string>
+    <string name="tab_settings">Settings</string>
+
+    <!-- Search -->
+    <string name="search_hint">Search manga, manhwa, manhua…</string>
+    <string name="search_action">Search</string>
+    <string name="search_searching">Searching…</string>
+    <string name="search_no_results">No results yet</string>
+    <string name="search_failed_some">Some sources could not be reached</string>
+    <string name="search_chapters_count">%1$d chapters</string>
+
+    <!-- Common -->
+    <string name="loading">Loading…</string>
+    <string name="retry">Retry</string>
+    <string name="back">Back</string>
+    <string name="cancel">Cancel</string>
+    <string name="save">Save</string>
+    <string name="delete">Delete</string>
+    <string name="rename">Rename</string>
+    <string name="create">Create</string>
+    <string name="done">Done</string>
+    <string name="error_generic">Something went wrong: %1$s</string>
+    <string name="progress_percent">%1$d%% read</string>
+    <string name="empty_latest">No updates yet. Pull to retry.</string>
+    <string name="empty_favourites">No favourites yet. Open a work and tap the heart.</string>
+    <string name="empty_home">Nothing downloaded yet.</string>
+    <string name="empty_history">Nothing read yet.</string>
+    <string name="still_searching">Still searching other sources…</string>
+
+    <!-- Favourites / lists -->
+    <string name="lists_all">All</string>
+    <string name="lists_new">New list</string>
+    <string name="lists_name_hint">List name (e.g. Action)</string>
+    <string name="lists_manage">Manage lists</string>
+    <string name="lists_add_to">Add to list</string>
+    <string name="lists_delete_confirm">Delete this list? Works stay in Favourites.</string>
+    <string name="favourite_add">Add to favourites</string>
+    <string name="favourite_remove">Remove from favourites</string>
+
+    <!-- Home / downloads -->
+    <string name="home_storage_used">Downloaded: %1$s</string>
+    <string name="home_chapter_cbz">Chapter file (CBZ)</string>
+    <string name="home_delete_download">Delete download</string>
+
+    <!-- Work page -->
+    <string name="work_chapters">Chapters</string>
+    <string name="work_continue">Continue reading</string>
+    <string name="work_start">Start reading</string>
+    <string name="work_source">Source</string>
+    <string name="work_source_auto">Auto (most chapters)</string>
+    <string name="work_source_needs_captcha">Needs verification</string>
+    <string name="work_locked">Locked</string>
+    <string name="work_download">Download</string>
+    <string name="work_downloading">Downloading… %1$d/%2$d</string>
+    <string name="work_downloaded">Downloaded</string>
+    <string name="work_download_failed">Download failed</string>
+    <string name="work_no_chapters">No chapters found</string>
+    <string name="work_checking_sources">Checking all sources…</string>
+    <string name="work_status_ongoing">Ongoing</string>
+    <string name="work_status_completed">Completed</string>
+    <string name="work_status_hiatus">Hiatus</string>
+    <string name="work_status_cancelled">Cancelled</string>
+    <string name="work_status_unknown">Unknown</string>
+    <string name="work_verify_source">Verify</string>
+
+    <!-- Reader -->
+    <string name="reader_chapter">Chapter %1$s</string>
+    <string name="reader_page_of">%1$d / %2$d</string>
+    <string name="reader_locked_msg">This chapter is locked on the source.</string>
+    <string name="reader_session_msg">This source needs an in-browser session to open pages.</string>
+    <string name="reader_challenge_msg">This source needs verification before pages can load.</string>
+    <string name="reader_verify_now">Verify now</string>
+
+    <!-- Captcha -->
+    <string name="captcha_title">Source verification</string>
+    <string name="captcha_hint">Complete the check on the site, then tap Done. Your cookies are saved so you are not asked again.</string>
+    <string name="captcha_done">Done — save cookies</string>
+    <string name="captcha_saved">Verification saved</string>
+
+    <!-- Settings hub -->
+    <string name="settings_reading">Reading</string>
+    <string name="settings_reading_desc">Reading mode, volume keys, orientation</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_appearance_desc">Dark / light and colour theme</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_language_desc">App language</string>
+    <string name="settings_start_page">Start page</string>
+    <string name="settings_start_page_desc">Page shown when the app opens</string>
+    <string name="settings_storage">Downloads &amp; storage</string>
+    <string name="settings_storage_desc">Download folder, layout and usage</string>
+    <string name="settings_backup">Backup</string>
+    <string name="settings_backup_desc">Manual and automatic backups</string>
+    <string name="settings_sources">Sources</string>
+    <string name="settings_sources_desc">Turn sources on or off, preferred source</string>
+
+    <!-- Settings: reading -->
+    <string name="reading_mode">Reading mode</string>
+    <string name="reading_mode_rtl">Right to left</string>
+    <string name="reading_mode_ltr">Left to right</string>
+    <string name="reading_mode_vertical">Vertical (page by page)</string>
+    <string name="reading_mode_webtoon">Webtoon (continuous)</string>
+    <string name="volume_keys">Page turning with volume keys</string>
+    <string name="volume_keys_off">Off</string>
+    <string name="volume_keys_up_down">Volume up / down</string>
+    <string name="volume_keys_left_right">Volume keys as left / right</string>
+    <string name="orientation">Screen orientation</string>
+    <string name="orientation_free">Follow device rotation</string>
+    <string name="orientation_portrait">Locked portrait</string>
+    <string name="orientation_landscape">Locked landscape</string>
+
+    <!-- Settings: appearance -->
+    <string name="appearance_mode">Theme</string>
+    <string name="appearance_dark">Dark</string>
+    <string name="appearance_light">Light</string>
+    <string name="appearance_color">Colour</string>
+    <string name="color_white">White</string>
+    <string name="color_blue">Blue</string>
+    <string name="color_red">Red</string>
+    <string name="color_green">Green</string>
+    <string name="color_purple">Purple</string>
+    <string name="color_pink">Pink</string>
+    <string name="color_white_dark_only">White is available in dark mode only</string>
+
+    <!-- Settings: language -->
+    <string name="language_auto">Automatic (system)</string>
+    <string name="language_manual">Choose language</string>
+    <string name="language_note">Languages without a full translation yet fall back to English.</string>
+
+    <!-- Settings: storage -->
+    <string name="storage_folder">Download folder</string>
+    <string name="storage_folder_default">Default (Downloads/MangaReader)</string>
+    <string name="storage_folder_choose">Choose folder…</string>
+    <string name="storage_move">Move downloads to the new folder</string>
+    <string name="storage_moved">Downloads moved</string>
+    <string name="storage_layout">File layout</string>
+    <string name="storage_layout_per_work">A folder per work</string>
+    <string name="storage_layout_single">One collection folder</string>
+    <string name="storage_usage">Storage usage</string>
+    <string name="storage_usage_text">%1$s of %2$s</string>
+
+    <!-- Settings: backup -->
+    <string name="backup_manual">Manual backup</string>
+    <string name="backup_export">Export backup…</string>
+    <string name="backup_import">Import backup…</string>
+    <string name="backup_exported">Backup exported</string>
+    <string name="backup_imported">Backup restored</string>
+    <string name="backup_auto">Automatic backup</string>
+    <string name="backup_off">Off</string>
+    <string name="backup_daily">Daily</string>
+    <string name="backup_weekly">Weekly</string>
+    <string name="backup_monthly">Monthly</string>
+    <string name="backup_last">Last backup: %1$s</string>
+    <string name="backup_never">No backup yet</string>
+
+    <!-- Settings: sources -->
+    <string name="sources_preferred">Preferred source</string>
+    <string name="sources_preferred_auto">Auto (most chapters wins)</string>
+    <string name="sources_note">All sources are on by default. Turning one off removes it from search, latest and work checks.</string>
+    <string name="sources_verify">Verify</string>
+    <string name="read">Read</string>
+    <string name="reader_prev_chapter">Previous chapter</string>
+    <string name="reader_next_chapter">Next chapter</string>
+    <string name="reader_no_pages">No pages found for this chapter.</string>
+    <string name="sources_enabled">Enabled sources</string>
+    <string name="work_pin_source">Pin this source for this work</string>
+</resources>
