@@ -1,0 +1,33 @@
+# Gradle / build output
+.gradle/
+.gradle-user-home/
+.gradle-home/
+build/
+*/build/
+.kotlin/
+
+# Android
+local.properties
+*.apk
+*.aab
+*.idsig
+captures/
+
+# Signing — NEVER commit keystores or passwords
+signing/
+*.jks
+*.keystore
+
+# Packaging output
+packaging/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# OS
+.DS_Store
+
+# Local scratch / research captures
+research/
