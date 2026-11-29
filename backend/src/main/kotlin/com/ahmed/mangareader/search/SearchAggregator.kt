@@ -1,0 +1,145 @@
+package com.ahmed.mangareader.search
+
+import com.ahmed.mangareader.model.Manga
+import com.ahmed.mangareader.source.MangaSource
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/** One copy of a work on one source, with its (possibly known) chapter count. */
+data class WorkCopy(
+    val manga: Manga,
+    val chapterCount: Int?,
+)
+
+/**
+ * The same work found on several sources, merged.
+ * [preferred] is the copy the app should open by default: the one with the
+ * most chapters (ties broken by whichever source answered first).
+ */
+data class UnifiedWork(
+    /** Stable, source-independent identity of the work (see LibraryEntry.workIdFor). */
+    val workId: String,
+    val title: String,
+    val copies: List<WorkCopy>,
+    val preferred: WorkCopy,
+    /** Sources that have already reported this work (for "still searching" UI). */
+    val reportedBy: Set<String>,
+)
+
+/** Incremental search events: the UI renders [Snapshot] as soon as the first
+ *  source answers, then keeps updating as background sources report in. */
+sealed interface SearchEvent {
+    data class Snapshot(val works: List<UnifiedWork>, val pendingSources: Set<String>) : SearchEvent
+    data class SourceFailed(val sourceId: String, val error: String) : SearchEvent
+    data object Complete : SearchEvent
+}
+
+/**
+ * Unified search across all enabled sources, implementing Ahmed's rules:
+ *  1. all sources are queried in parallel;
+ *  2. the first responder's results are emitted immediately, the rest keep
+ *     searching in the background and merge in as they arrive;
+ *  3. the same work on multiple sources is shown once (normalised-title dedup);
+ *  4. when another source has the same work with MORE chapters, that copy
+ *     becomes the preferred one.
+ *
+ * Chapter counts come from [Manga.knownChapterCount] when the source exposes
+ * them in search results; otherwise a copy's count is resolved lazily through
+ * [resolveChapterCount] (details/chapter-list fetch) — the aggregator accepts
+ * an injected resolver so the policy is unit-testable without network.
+ */
+class SearchAggregator(
+    private val sources: List<MangaSource>,
+    private val resolveChapterCount: suspend (MangaSource, Manga) -> Int? = { src, manga ->
+        manga.knownChapterCount ?: runCatching { src.chapterList(manga.url).size }.getOrNull()
+    },
+) {
+    fun search(query: String): Flow<SearchEvent> = channelFlow {
+        if (sources.isEmpty()) { send(SearchEvent.Complete); return@channelFlow }
+        val merger = Merger()
+        val pending = sources.map { it.id }.toMutableSet()
+        val mutex = Mutex()
+        sources.forEach { src ->
+            launch {
+                try {
+                    val results = src.search(query)
+                    val enriched = coroutineScope {
+                        results.map { m ->
+                            async {
+                                val count = if (m.knownChapterCount != null) m.knownChapterCount
+                                            else resolveChapterCount(src, m)
+                                WorkCopy(m, count)
+                            }
+                        }.awaitAll()
+                    }
+                    val snapshot = mutex.withLock {
+                        merger.addAll(enriched)
+                        merger.works() to (pending - src.id)
+                    }
+                    send(SearchEvent.Snapshot(snapshot.first, snapshot.second))
+                    mutex.withLock { pending.remove(src.id) }
+                } catch (e: Exception) {
+                    send(SearchEvent.SourceFailed(src.id, e.message ?: e.javaClass.simpleName))
+                    val snapshot = mutex.withLock { merger.works() to (pending - src.id) }
+                    send(SearchEvent.Snapshot(snapshot.first, snapshot.second))
+                    mutex.withLock { pending.remove(src.id) }
+                }
+            }
+        }
+        // channelFlow completes when all launched children finish.
+        kotlinx.coroutines.currentCoroutineContext().let { }
+        // Wait for children: channelFlow's scope ends when block returns, so join via a latch:
+        // (children are launched in this scope; returning early would cancel them on some
+        //  dispatcher setups — instead we simply let invokeOnClose semantics handle it by
+        //  keeping the block alive until pending is empty.)
+        while (true) {
+            val done = mutex.withLock { pending.isEmpty() }
+            if (done) break
+            kotlinx.coroutines.delay(25)
+        }
+        send(SearchEvent.Complete)
+    }
+
+    /** Blocking convenience for tests/CLI: collect the final merged works. */
+    suspend fun searchAll(query: String): List<UnifiedWork> {
+        var last: List<UnifiedWork> = emptyList()
+        search(query).collect { if (it is SearchEvent.Snapshot) last = it.works }
+        return last
+    }
+
+    /** Merging state, kept separate so the policy is directly unit-testable. */
+    class Merger {
+        private val groups = mutableListOf<MutableList<WorkCopy>>()
+        private val arrivalOrder = mutableListOf<WorkCopy>()
+
+        fun addAll(copies: List<WorkCopy>) {
+            for (copy in copies) {
+                arrivalOrder += copy
+                val group = groups.firstOrNull { g ->
+                    g.any { TitleNormalizer.isSameWork(it.manga.title, copy.manga.title) }
+                }
+                if (group == null) groups += mutableListOf(copy) else if (group.none { it.manga.url == copy.manga.url }) group += copy
+            }
+        }
+
+        fun works(): List<UnifiedWork> = groups.map { group ->
+            val preferred = group.maxWithOrNull(
+                compareBy<WorkCopy> { it.chapterCount ?: -1 }
+                    .thenBy { -arrivalOrder.indexOf(it) } // earlier arrival wins ties
+            )!!
+            UnifiedWork(
+                workId = com.ahmed.mangareader.library.LibraryEntry.workIdFor(preferred.manga.title),
+                title = preferred.manga.title,
+                copies = group.toList(),
+                preferred = preferred,
+                reportedBy = group.map { it.manga.sourceId }.toSet(),
+            )
+        }
+    }
+}
