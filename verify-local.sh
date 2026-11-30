@@ -21,4 +21,4 @@ grep -v '^warning:' build/local/test-compile.log || true
 echo "== run tests =="
 "$JAVA_HOME/bin/java" -jar tools/libs/junit-platform-console-standalone-1.11.4.jar execute \
   --class-path "build/local/classes:build/local/test-classes:$LIBS:/home/hatch/build-tools-env/kotlinc-dist/kotlinc/lib/kotlin-stdlib.jar" \
-  --select-package com.ahmed.mangareader --details=summary --fail-if-no-tests
+  --select-package com.ahmed.mangatower --details=summary --fail-if-no-tests
