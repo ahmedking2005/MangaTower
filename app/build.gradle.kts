@@ -13,8 +13,8 @@ android {
         applicationId = "com.ahmed.mangatower"
         minSdk = 29
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.4.0"
+        versionCode = 10
+        versionName = "1.4.1"
         // Single-arch delivery (Ahmed's rule): arm64-v8a only.
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -69,6 +69,8 @@ dependencies {
 
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("androidx.activity:activity-compose:1.13.0")
+    // Custom Tabs for the Google sign-in browser round-trip (v1.4.1).
+    implementation("androidx.browser:browser:1.9.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.11.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
     implementation("androidx.work:work-runtime-ktx:2.12.0")

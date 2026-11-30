@@ -441,6 +441,10 @@
     <string name="profile_password">كلمة المرور</string>
     <string name="profile_sign_in">تسجيل الدخول</string>
     <string name="profile_sign_up">إنشاء حساب</string>
+    <string name="profile_google_continue">المتابعة مع جوجل</string>
+    <string name="profile_google_waiting">أكمل تسجيل الدخول في المتصفح ثم عُد إلى هنا</string>
+    <string name="profile_or">أو</string>
+    <string name="profile_err_auth_cancelled">أُلغي تسجيل الدخول بجوجل</string>
     <string name="profile_sign_out">تسجيل الخروج</string>
     <string name="profile_signed_in_as">مسجّل باسم %1$s</string>
     <string name="profile_confirm_email">أرسلنا رابط تأكيد إلى %1$s. أكّده ثم سجّل الدخول.</string>

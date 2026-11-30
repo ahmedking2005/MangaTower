@@ -441,6 +441,10 @@
     <string name="profile_password">Password</string>
     <string name="profile_sign_in">Sign in</string>
     <string name="profile_sign_up">Create account</string>
+    <string name="profile_google_continue">Continue with Google</string>
+    <string name="profile_google_waiting">Finish signing in in the browser, then return here</string>
+    <string name="profile_or">or</string>
+    <string name="profile_err_auth_cancelled">Google sign-in was cancelled</string>
     <string name="profile_sign_out">Sign out</string>
     <string name="profile_signed_in_as">Signed in as %1$s</string>
     <string name="profile_confirm_email">We sent a confirmation link to %1$s. Confirm it, then sign in.</string>
