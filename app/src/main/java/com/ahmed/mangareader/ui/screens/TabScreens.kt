@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -64,6 +65,23 @@ import kotlinx.coroutines.launch
 private fun progressOf(container: AppContainer, workId: String): Float? =
     container.libraryStore.progress(workId)?.fractionRead?.takeIf { it > 0f }
 
+/** Library ordering (v1.1 pro addition) shared by Favourites and History. */
+private fun sortEntries(
+    container: AppContainer,
+    entries: List<LibraryEntry>,
+    sort: com.ahmed.mangareader.settings.LibrarySort,
+    favouritedAt: Map<String, Long> = emptyMap(),
+): List<LibraryEntry> = when (sort) {
+    com.ahmed.mangareader.settings.LibrarySort.NEWEST_ADDED ->
+        entries.sortedByDescending { favouritedAt[it.workId] ?: it.addedAtMillis }
+    com.ahmed.mangareader.settings.LibrarySort.RECENTLY_READ ->
+        entries.sortedByDescending { it.lastReadAtMillis ?: 0L }
+    com.ahmed.mangareader.settings.LibrarySort.TITLE ->
+        entries.sortedBy { it.title.lowercase() }
+    com.ahmed.mangareader.settings.LibrarySort.PROGRESS ->
+        entries.sortedByDescending { progressOf(container, it.workId) ?: 0f }
+}
+
 @Composable
 fun WorkGrid(
     works: List<WorkTarget>,
@@ -79,7 +97,7 @@ fun WorkGrid(
         return
     }
     LazyVerticalGrid(
-        columns = GridCells.Fixed(3),
+        columns = GridCells.Fixed(settings.gridColumns),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -91,6 +109,8 @@ fun WorkGrid(
                 thumbnailUrl = target.thumbnailUrl,
                 progressFraction = progressOf(container, target.workId),
                 settings = settings,
+                newChapters = container.libraryStore.work(target.workId)
+                    ?.let { com.ahmed.mangareader.library.WorkUpdates.newChaptersBadge(it) } ?: 0,
                 onClick = { onOpenWork(target) },
             )
         }
@@ -157,10 +177,14 @@ fun FavouritesScreen(
     var refresh by remember { mutableStateOf(0) }
 
     val categories = remember(refresh) { container.libraryStore.categories() }
-    val allFavourites = remember(favourites, refresh) {
-        container.libraryStore.allWorks()
-            .filter { favourites.favouritedAtByWork.containsKey(it.workId) }
-            .sortedByDescending { favourites.favouritedAtByWork[it.workId] ?: 0L }
+    val allFavourites = remember(favourites, refresh, settings.librarySort) {
+        sortEntries(
+            container,
+            container.libraryStore.allWorks()
+                .filter { favourites.favouritedAtByWork.containsKey(it.workId) },
+            settings.librarySort,
+            favourites.favouritedAtByWork,
+        )
     }
     val shown = if (selectedCategory == null) allFavourites
     else allFavourites.filter { it.categoryIds.contains(selectedCategory) }
@@ -169,8 +193,11 @@ fun FavouritesScreen(
         TabTopBar(
             stringResource(R.string.tab_favourites), settings, onSearch, stringResource(R.string.search_hint),
             trailing = {
-                IconButton(onClick = { manageOpen = true }) {
-                    Icon(Icons.Filled.Edit, stringResource(R.string.lists_manage))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SortMenu(container, settings)
+                    IconButton(onClick = { manageOpen = true }) {
+                        Icon(Icons.Filled.Edit, stringResource(R.string.lists_manage))
+                    }
                 }
             },
         )
@@ -214,10 +241,48 @@ fun FavouritesScreen(
     if (manageOpen) {
         ManageListsDialog(
             container = container,
+            settings = settings,
             onDismiss = { manageOpen = false; refresh++ },
             onChanged = { refresh++ },
             scope = scope,
         )
+    }
+}
+
+/** Sort picker shared by Favourites and History (v1.1 pro addition). */
+@Composable
+private fun SortMenu(container: AppContainer, settings: AppSettings) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(
+                Icons.Filled.SwapVert, stringResource(R.string.sort_by),
+                tint = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            com.ahmed.mangareader.settings.LibrarySort.entries.forEach { sort ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = {
+                        Text(
+                            stringResource(
+                                when (sort) {
+                                    com.ahmed.mangareader.settings.LibrarySort.NEWEST_ADDED -> R.string.sort_newest_added
+                                    com.ahmed.mangareader.settings.LibrarySort.RECENTLY_READ -> R.string.sort_recently_read
+                                    com.ahmed.mangareader.settings.LibrarySort.TITLE -> R.string.sort_title
+                                    com.ahmed.mangareader.settings.LibrarySort.PROGRESS -> R.string.sort_progress
+                                },
+                            ),
+                            fontWeight = if (settings.librarySort == sort) FontWeight.Bold else FontWeight.Normal,
+                        )
+                    },
+                    onClick = {
+                        container.settingsStore.update { it.copy(librarySort = sort) }
+                        open = false
+                    },
+                )
+            }
+        }
     }
 }
 
@@ -241,6 +306,7 @@ private fun CategoryChip(label: String, selected: Boolean, settings: AppSettings
 @Composable
 private fun ManageListsDialog(
     container: AppContainer,
+    settings: AppSettings,
     onDismiss: () -> Unit,
     onChanged: () -> Unit,
     scope: kotlinx.coroutines.CoroutineScope,
@@ -256,7 +322,26 @@ private fun ManageListsDialog(
             Column {
                 categories.forEach { category ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Text(category.name, modifier = Modifier.weight(1f))
+                        Column(Modifier.weight(1f)) {
+                            Text(category.name)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    stringResource(R.string.list_auto_download),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                com.ahmed.mangareader.ui.components.IosSwitch(
+                                    checked = category.autoDownloadNew,
+                                    onCheckedChange = { on ->
+                                        container.libraryStore.setCategoryAutoDownload(category.id, on)
+                                        container.flushLibrary()
+                                        categories = container.libraryStore.categories()
+                                        onChanged()
+                                    },
+                                    settings = settings,
+                                )
+                            }
+                        }
                         IconButton(onClick = { renameTarget = category.id to category.name }) {
                             Icon(Icons.Filled.Edit, stringResource(R.string.rename))
                         }
@@ -345,6 +430,13 @@ fun HomeScreen(
 
     Column(Modifier.fillMaxSize()) {
         TabTopBar(stringResource(R.string.tab_home), settings, onSearch, stringResource(R.string.search_hint))
+        com.ahmed.mangareader.ui.components.DownloadsQueueCard(
+            container = container,
+            settings = settings,
+            workId = null,
+            showControls = true,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
         GlassCard(settings, modifier = Modifier.padding(horizontal = 16.dp)) {
             Column(Modifier.padding(16.dp)) {
                 Text(
@@ -365,7 +457,7 @@ fun HomeScreen(
             }
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
+                columns = GridCells.Fixed(settings.gridColumns),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -379,6 +471,8 @@ fun HomeScreen(
                         progressFraction = progressOf(container, workId),
                         settings = settings,
                         subtitle = "${records.size} • ${formatBytes(records.sumOf { it.sizeBytes })}",
+                        newChapters = container.libraryStore.work(workId)
+                            ?.let { com.ahmed.mangareader.library.WorkUpdates.newChaptersBadge(it) } ?: 0,
                         onClick = { expandedWork = if (expandedWork == workId) null else workId },
                     )
                 }
@@ -430,9 +524,9 @@ fun HistoryScreen(
     onOpenWork: (WorkTarget) -> Unit,
 ) {
     val history = remember { container.libraryStore.history() }
-    val targets = remember(history) {
-        history.mapNotNull { progress ->
-            val entry = container.libraryStore.work(progress.workId) ?: return@mapNotNull null
+    val targets = remember(history, settings.librarySort) {
+        val entries = history.mapNotNull { container.libraryStore.work(it.workId) }
+        sortEntries(container, entries, settings.librarySort).map { entry ->
             WorkTarget(
                 workId = entry.workId,
                 title = entry.title,
@@ -443,7 +537,10 @@ fun HistoryScreen(
         }
     }
     Column(Modifier.fillMaxSize()) {
-        TabTopBar(stringResource(R.string.tab_history), settings, onSearch, stringResource(R.string.search_hint))
+        TabTopBar(
+            stringResource(R.string.tab_history), settings, onSearch, stringResource(R.string.search_hint),
+            trailing = { SortMenu(container, settings) },
+        )
         WorkGrid(targets, container, settings, onOpenWork, stringResource(R.string.empty_history))
     }
 }
