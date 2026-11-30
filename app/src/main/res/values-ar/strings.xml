@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">مانجتي</string>
+    <string name="app_name">مانجا تاور</string>
 
     <!-- Tabs (exactly five) -->
     <string name="tab_latest">آخر التحديثات</string>
@@ -136,7 +136,7 @@
 
     <!-- Settings: storage -->
     <string name="storage_folder">مجلد التنزيل</string>
-    <string name="storage_folder_default">الافتراضي (Downloads/MangaReader)</string>
+    <string name="storage_folder_default">الافتراضي (Downloads/MangaTower)</string>
     <string name="storage_folder_choose">اختيار مجلد…</string>
     <string name="storage_move">نقل التنزيلات إلى المجلد الجديد</string>
     <string name="storage_moved">تم نقل التنزيلات</string>
@@ -278,7 +278,7 @@
     <string name="lock_timeout_min">%1$d دقيقة</string>
     <string name="lock_title">التطبيق مقفل</string>
     <string name="lock_unlock">فتح القفل</string>
-    <string name="lock_prompt_title">فتح مانجتي</string>
+    <string name="lock_prompt_title">فتح مانجا تاور</string>
     <string name="lock_prompt_subtitle">استخدم بصمتك أو رمز جهازك</string>
     <string name="lock_unavailable">لا توجد بصمة أو رمز جهاز مُعدّ على هذا الجهاز — لم يُفعّل القفل حتى لا تُحبس خارجه.</string>
 

@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
-group = "com.ahmed.mangareader"
+group = "com.ahmed.mangatower"
 version = "0.1.0"
 
 kotlin {

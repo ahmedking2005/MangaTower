@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Mangaty</string>
+    <string name="app_name">Manga Tower</string>
 
     <!-- Tabs (exactly five) -->
     <string name="tab_latest">Latest</string>
@@ -136,7 +136,7 @@
 
     <!-- Settings: storage -->
     <string name="storage_folder">Download folder</string>
-    <string name="storage_folder_default">Default (Downloads/MangaReader)</string>
+    <string name="storage_folder_default">Default (Downloads/MangaTower)</string>
     <string name="storage_folder_choose">Choose folder…</string>
     <string name="storage_move">Move downloads to the new folder</string>
     <string name="storage_moved">Downloads moved</string>
@@ -278,7 +278,7 @@
     <string name="lock_timeout_min">%1$d min</string>
     <string name="lock_title">App locked</string>
     <string name="lock_unlock">Unlock</string>
-    <string name="lock_prompt_title">Unlock Mangaty</string>
+    <string name="lock_prompt_title">Unlock Manga Tower</string>
     <string name="lock_prompt_subtitle">Use your fingerprint or device credential</string>
     <string name="lock_unavailable">No biometric or device credential is set up on this device — the lock was not enabled so you cannot be locked out.</string>
 
