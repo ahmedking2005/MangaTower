@@ -1,5 +1,6 @@
 package com.ahmed.mangatower.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -19,10 +21,10 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -53,7 +55,6 @@ import com.ahmed.mangatower.data.DownloadRecord
 import com.ahmed.mangatower.di.AppContainer
 import com.ahmed.mangatower.feed.FeedEvent
 import com.ahmed.mangatower.library.LibraryEntry
-import com.ahmed.mangatower.model.Chapter
 import com.ahmed.mangatower.settings.AppSettings
 import com.ahmed.mangatower.ui.WorkTarget
 import com.ahmed.mangatower.ui.components.GlassCard
@@ -413,12 +414,9 @@ fun HomeScreen(
     container: AppContainer,
     settings: AppSettings,
     onSearch: () -> Unit,
-    onOpenWork: (WorkTarget) -> Unit,
-    onReadDownload: (DownloadRecord, Chapter) -> Unit,
+    onOpenDownloadedWork: (String) -> Unit,
 ) {
     val downloads by container.downloadsStore.state.collectAsState()
-    val scope = rememberCoroutineScope()
-    var expandedWork by remember { mutableStateOf<String?>(null) }
 
     val works = remember(downloads) {
         downloads.records.groupBy { it.workId }
@@ -456,63 +454,149 @@ fun HomeScreen(
                 Text(stringResource(R.string.empty_home), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(settings.gridColumns),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+            // v1.3.0: one RICH glass card per downloaded work (cover, counts,
+            // size, overall progress, next/last chapter) — tapping opens the
+            // full offline details screen; the old play/delete dialog is gone.
+            androidx.compose.foundation.lazy.LazyColumn(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 items(works, key = { it.first }) { (workId, records) ->
-                    val first = records.first()
-                    WorkCard(
-                        title = first.workTitle,
-                        thumbnailUrl = first.thumbnailUrl,
-                        progressFraction = progressOf(container, workId),
+                    DownloadedWorkCard(
+                        container = container,
                         settings = settings,
-                        subtitle = "${records.size} • ${formatBytes(records.sumOf { it.sizeBytes })}",
-                        newChapters = container.libraryStore.work(workId)
-                            ?.let { com.ahmed.mangatower.library.WorkUpdates.newChaptersBadge(it) } ?: 0,
-                        onClick = { expandedWork = if (expandedWork == workId) null else workId },
+                        workId = workId,
+                        records = records,
+                        onClick = { onOpenDownloadedWork(workId) },
                     )
                 }
             }
         }
     }
+}
 
-    expandedWork?.let { workId ->
-        val records = works.firstOrNull { it.first == workId }?.second ?: emptyList()
-        AlertDialog(
-            onDismissRequest = { expandedWork = null },
-            title = { Text(records.firstOrNull()?.workTitle ?: "") },
-            text = {
-                Column {
-                    records.forEach { record ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        ) {
-                            Text(record.chapterName, modifier = Modifier.weight(1f), maxLines = 2)
-                            IconButton(onClick = {
-                                expandedWork = null
-                                onReadDownload(
-                                    record,
-                                    Chapter(url = record.chapterUrl, name = record.chapterName),
-                                )
-                            }) { Icon(Icons.Filled.PlayArrow, stringResource(R.string.read)) }
-                            IconButton(onClick = {
-                                scope.launch { container.downloadsRepository.deleteDownload(record) }
-                            }) { Icon(Icons.Filled.Delete, stringResource(R.string.delete)) }
-                        }
+/** Rich downloaded-work card for the Home tab (v1.3.0). All numbers come
+ *  from the same backend summary the details screen uses. */
+@Composable
+private fun DownloadedWorkCard(
+    container: AppContainer,
+    settings: AppSettings,
+    workId: String,
+    records: List<DownloadRecord>,
+    onClick: () -> Unit,
+) {
+    val entry = container.libraryStore.work(workId)
+    val progress = container.libraryStore.progress(workId)
+    val chapters = effectiveStoredChapters(container, workId, records)
+    val summary = com.ahmed.mangatower.library.DownloadedWorkSummaryCalculator.compute(
+        chapters = chapters,
+        downloads = records.map {
+            com.ahmed.mangatower.library.DownloadedChapterStat(it.chapterUrl, it.sizeBytes, it.pageCount)
+        },
+        progress = progress,
+        knownTotalChapters = entry?.latestChapterCount ?: entry?.preferredBinding?.chapterCount,
+    )
+    val first = records.first()
+    val title = entry?.title ?: first.workTitle
+    val cover = entry?.thumbnailUrl ?: first.thumbnailUrl
+
+    GlassCard(settings, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(width = 62.dp, height = 88.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.08f)),
+            ) {
+                if (cover != null) {
+                    coil3.compose.AsyncImage(
+                        model = cover, contentDescription = title,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    stringResource(
+                        R.string.home_work_meta,
+                        summary.downloadedCount, formatBytes(summary.totalSizeBytes),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (summary.progressFraction > 0f) {
+                    Spacer(Modifier.height(7.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        LinearProgressIndicator(
+                            progress = { summary.progressFraction.coerceIn(0f, 1f) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "${(summary.progressFraction * 100).toInt()}%",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { expandedWork = null }) { Text(stringResource(R.string.done)) }
-            },
-        )
+                val next = summary.nextUnreadChapter
+                val last = summary.lastReadChapter
+                val chapterLine = when {
+                    next != null -> stringResource(
+                        R.string.home_next_chapter, chapterLabel(next),
+                    )
+                    last != null -> stringResource(
+                        R.string.home_last_read, chapterLabel(last),
+                    )
+                    else -> null
+                }
+                if (chapterLine != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        chapterLine,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
+
+/** "Chapter 126" (localized) for a numbered chapter, else its name. */
+@Composable
+private fun chapterLabel(chapter: com.ahmed.mangatower.library.StoredChapter): String =
+    chapter.number?.let {
+        stringResource(
+            R.string.continue_card_chapter,
+            com.ahmed.mangatower.ui.components.formatChapterNumber(it),
+        )
+    } ?: chapter.name
 
 // ---------------------------------------------------------------- History
 

@@ -1,6 +1,7 @@
 package com.ahmed.mangatower.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -94,6 +95,23 @@ fun ChaptersScreen(
         if (ascending) filtered.sortedWith(compareBy { it.number ?: Float.MAX_VALUE }) else filtered
     }
 
+    // v1.3.0 polish: the "current" chapter — where reading resumes. The
+    // saved progress chapter when it is in this list, else the
+    // lowest-numbered unread chapter. It gets the play marker + emphasis,
+    // like the reference Ahmed sent.
+    val progress = container.libraryStore.progress(target.workId)
+    val currentUrl = remember(target.chapters, stored, progress) {
+        progress?.lastChapterUrl?.takeIf { url -> target.chapters.any { it.url == url } }
+            ?: target.chapters
+                .filter { stored[it.url]?.read != true }
+                .minByOrNull { it.number ?: Float.MAX_VALUE }
+                ?.url
+    }
+    val accent = com.ahmed.mangatower.ui.theme.accentColor(
+        settings.themeColor,
+        settings.themeMode == com.ahmed.mangatower.settings.ThemeMode.DARK,
+    )
+
     fun enqueueSingle(chapter: Chapter) {
         container.downloadsRepository.enqueue(
             settings = settings,
@@ -160,10 +178,19 @@ fun ChaptersScreen(
                     val fraction = storedChapter?.lastPageFraction ?: 0f
                     val record = recordByUrl[chapter.url]
                     val queueItem = queueByUrl[chapter.url]
+                    val isCurrent = chapter.url == currentUrl
                     Box(
                         modifier = Modifier.fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
                             .glassSurface(settings, 16)
+                            .then(
+                                if (isCurrent) {
+                                    Modifier.border(
+                                        1.dp, accent.copy(alpha = 0.45f),
+                                        RoundedCornerShape(16.dp),
+                                    )
+                                } else Modifier,
+                            )
                             .clickable(enabled = !chapter.locked) {
                                 onOpenReader(
                                     ReaderTarget(
@@ -179,16 +206,43 @@ fun ChaptersScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(
-                                    chapter.name,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = if (isRead) MaterialTheme.colorScheme.onSurfaceVariant
-                                    else MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = if (isRead) FontWeight.Normal else FontWeight.Medium,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
                                 Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (isCurrent) {
+                                        Icon(
+                                            Icons.Filled.PlayArrow,
+                                            stringResource(R.string.chapter_current),
+                                            tint = accent,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                    }
+                                    Text(
+                                        chapter.name,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = if (isRead) {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                        fontWeight = when {
+                                            isCurrent -> FontWeight.Bold
+                                            isRead -> FontWeight.Normal
+                                            else -> FontWeight.SemiBold
+                                        },
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (chapter.number != null) {
+                                        Text(
+                                            "#${formatChapterNumber(chapter.number)}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                    }
                                     if (isRead) {
                                         Icon(
                                             Icons.Filled.Check, null,
