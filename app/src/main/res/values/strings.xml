@@ -384,4 +384,16 @@
     <string name="cover_save_failed">Could not save the cover</string>
     <string name="cover_unavailable">Cover unavailable</string>
     <string name="chapter_current">Current chapter</string>
+    <!-- v1.3.1: built-in crash reporter (diagnostic build) -->
+    <string name="crash_dialog_title">An error occurred last time</string>
+    <string name="crash_dialog_text">The app stopped working the last time it ran. Copy or share this report and send it to the developer so the problem can be fixed.</string>
+    <string name="crash_copy">Copy</string>
+    <string name="crash_share">Share</string>
+    <string name="crash_close">Close</string>
+    <string name="crash_copied">Copied to clipboard</string>
+    <string name="settings_about">About</string>
+    <string name="about_version">Version %1$s (%2$d)</string>
+    <string name="crash_report_title">Last error report</string>
+    <string name="crash_report_none">No error reports recorded.</string>
+    <string name="crash_report_delete">Delete</string>
 </resources>

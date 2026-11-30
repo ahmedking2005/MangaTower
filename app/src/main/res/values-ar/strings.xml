@@ -384,4 +384,16 @@
     <string name="cover_save_failed">تعذّر حفظ الغلاف</string>
     <string name="cover_unavailable">الغلاف غير متاح</string>
     <string name="chapter_current">الفصل الحالي</string>
+    <!-- v1.3.1: built-in crash reporter (diagnostic build) -->
+    <string name="crash_dialog_title">حدث خطأ في المرة السابقة</string>
+    <string name="crash_dialog_text">توقف التطبيق عن العمل في المرة السابقة. انسخ هذا التقرير أو شاركه وأرسله إلى المطوّر حتى يتم إصلاح المشكلة.</string>
+    <string name="crash_copy">نسخ</string>
+    <string name="crash_share">مشاركة</string>
+    <string name="crash_close">إغلاق</string>
+    <string name="crash_copied">تم النسخ إلى الحافظة</string>
+    <string name="settings_about">حول</string>
+    <string name="about_version">الإصدار %1$s (%2$d)</string>
+    <string name="crash_report_title">آخر تقرير خطأ</string>
+    <string name="crash_report_none">لا توجد تقارير أخطاء مسجلة.</string>
+    <string name="crash_report_delete">حذف</string>
 </resources>
