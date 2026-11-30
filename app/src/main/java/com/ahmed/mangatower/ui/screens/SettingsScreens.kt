@@ -103,7 +103,14 @@ enum class SettingsSection {
 // ------------------------------------------------------------------ hub
 
 @Composable
-fun SettingsHubScreen(settings: AppSettings, onOpenSection: (SettingsSection) -> Unit) {
+fun SettingsHubScreen(
+    container: AppContainer,
+    settings: AppSettings,
+    onOpenSection: (SettingsSection) -> Unit,
+    onOpenProfile: () -> Unit,
+) {
+    val profile by container.profileStore.state.collectAsState()
+    val authState by container.cloudSync.authState.collectAsState()
     val rows: List<Triple<SettingsSection, ImageVector, String>> = listOf(
         Triple(SettingsSection.READING, Icons.Filled.MenuBook, stringResource(R.string.reading_mode)),
         Triple(SettingsSection.VOLUME, Icons.Filled.VolumeUp, stringResource(R.string.volume_keys)),
@@ -128,6 +135,47 @@ fun SettingsHubScreen(settings: AppSettings, onOpenSection: (SettingsSection) ->
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
         )
         LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+            // Profile card (v1.4.0): avatar + username + account state,
+            // pinned above every settings section; opens the profile.
+            item(key = "profile") {
+                GlassCard(settings, modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().clickable { onOpenProfile() }
+                            .padding(horizontal = 16.dp, vertical = 13.dp),
+                    ) {
+                        AvatarView(
+                            container = container,
+                            settings = settings,
+                            displayName = profile.username
+                                ?: (authState as? com.ahmed.mangatower.cloud.AuthState.SignedIn)?.email,
+                            size = 52,
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                profile.username ?: stringResource(R.string.profile_guest),
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                when (val state = authState) {
+                                    is com.ahmed.mangatower.cloud.AuthState.SignedIn ->
+                                        state.email ?: stringResource(R.string.profile_title)
+                                    is com.ahmed.mangatower.cloud.AuthState.ConfirmationPending ->
+                                        stringResource(R.string.profile_confirm_short)
+                                    com.ahmed.mangatower.cloud.AuthState.SignedOut ->
+                                        stringResource(R.string.profile_guest_subtitle)
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
             items(rows, key = { it.first }) { (section, icon, label) ->
                 GlassCard(settings, modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
                     Row(
@@ -422,6 +470,28 @@ private fun StorageSection(container: AppContainer, settings: AppSettings, onBac
                 progress = { if (deviceBytes > 0) (totalBytes.toFloat() / deviceBytes).coerceIn(0f, 1f) else 0f },
                 modifier = Modifier.fillMaxWidth(),
             )
+            Spacer(Modifier.height(14.dp))
+            // Re-show switch for the downloads storage bar (v1.4.0): the
+            // bar's ✕ hides it permanently; this brings it back. (Manual
+            // row: SwitchRow carries its own horizontal padding and this
+            // section's column is already padded.)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.storage_bar_show))
+                    Text(
+                        stringResource(R.string.storage_bar_show_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IosSwitch(
+                    checked = !settings.storageBarHidden,
+                    onCheckedChange = { on ->
+                        container.settingsStore.update { it.copy(storageBarHidden = !on) }
+                    },
+                    settings = settings,
+                )
+            }
             Spacer(Modifier.height(20.dp))
             Text(stringResource(R.string.storage_folder), fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(6.dp))
