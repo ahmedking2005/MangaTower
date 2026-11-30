@@ -4,6 +4,7 @@ import android.content.Context
 import com.ahmed.mangatower.config.RemoteSourceConfigService
 import com.ahmed.mangatower.config.SourceRegistry
 import com.ahmed.mangatower.data.BackupRepository
+import com.ahmed.mangatower.data.CoverSaver
 import com.ahmed.mangatower.data.DownloadsRepository
 import com.ahmed.mangatower.data.DownloadsStore
 import com.ahmed.mangatower.data.FavouritesStore
@@ -96,6 +97,13 @@ class AppContainer(context: Context) {
                 ?: error("unknown source $sourceId")
             source.pageList(chapter.url)
         },
+        fetchBytes = { url, referer -> http.getBytes(url, referer) },
+    )
+
+    /** Cover viewer save-to-gallery (v1.3.0): original file via HTTP first,
+     *  Coil's cache as the offline fallback. */
+    val coverSaver = CoverSaver(
+        context = appContext,
         fetchBytes = { url, referer -> http.getBytes(url, referer) },
     )
 
