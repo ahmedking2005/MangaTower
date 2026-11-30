@@ -31,9 +31,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** App-name folder inside Downloads — single constant, trivial to rename
- *  once Ahmed chooses the app's name. */
-const val APP_DOWNLOADS_FOLDER = "MangaReader"
+/** App-name folder inside Downloads. Ahmed's final name decision
+ *  (2026-11-30): «مانجتي» / Mangaty. */
+const val APP_DOWNLOADS_FOLDER = "Mangaty"
+
+/** The v1.0.0 folder name — kept only for the one-time migration below. */
+const val LEGACY_APP_DOWNLOADS_FOLDER = "MangaReader"
 
 /** One chapter in the shared download queue (v1.1). */
 enum class QueueState { QUEUED, DOWNLOADING, PAUSED, WAITING_NETWORK, COMPLETED, FAILED }
@@ -78,6 +81,50 @@ class DownloadsRepository(
     private var currentItemId: String? = null
     private var lastSettings: AppSettings? = null
     private var seq = 0
+
+    /**
+     * One-time rename migration (v1.1.0): v1.0.0 published CBZ files into
+     * Downloads/MangaReader; the app now uses Downloads/Mangaty. Every
+     * MediaStore entry the app owns under the legacy folder gets its
+     * RELATIVE_PATH rewritten in place — the file moves, its content URI
+     * (what download records point at) stays valid, nothing is lost.
+     * Idempotent: after the move no rows match the legacy prefix.
+     */
+    suspend fun migrateLegacyDownloadsFolder() {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val resolver = context.contentResolver
+                val legacyPrefix = "${Environment.DIRECTORY_DOWNLOADS}/$LEGACY_APP_DOWNLOADS_FOLDER"
+                val newPrefix = "${Environment.DIRECTORY_DOWNLOADS}/$APP_DOWNLOADS_FOLDER"
+                val updates = mutableListOf<Pair<Uri, String>>()
+                resolver.query(
+                    MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    arrayOf(MediaStore.Downloads._ID, MediaStore.Downloads.RELATIVE_PATH),
+                    "${MediaStore.Downloads.RELATIVE_PATH} LIKE ?",
+                    arrayOf("$legacyPrefix%"),
+                    null,
+                )?.use { cursor ->
+                    val idCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads._ID)
+                    val pathCol = cursor.getColumnIndexOrThrow(MediaStore.Downloads.RELATIVE_PATH)
+                    while (cursor.moveToNext()) {
+                        val oldPath = cursor.getString(pathCol) ?: continue
+                        val newPath = newPrefix + oldPath.removePrefix(legacyPrefix)
+                        val uri = android.content.ContentUris.withAppendedId(
+                            MediaStore.Downloads.EXTERNAL_CONTENT_URI, cursor.getLong(idCol),
+                        )
+                        updates += uri to newPath
+                    }
+                }
+                for ((uri, newPath) in updates) {
+                    runCatching {
+                        resolver.update(uri, ContentValues().apply {
+                            put(MediaStore.Downloads.RELATIVE_PATH, newPath)
+                        }, null, null)
+                    }
+                }
+            }
+        }
+    }
 
     init {
         // When a suitable network appears, a Wi-Fi-waiting queue resumes itself.

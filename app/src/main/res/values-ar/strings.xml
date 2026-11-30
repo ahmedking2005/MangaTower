@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">قارئ المانجا</string>
+    <string name="app_name">مانجتي</string>
 
     <!-- Tabs (exactly five) -->
     <string name="tab_latest">آخر التحديثات</string>
@@ -171,4 +171,193 @@
     <string name="reader_no_pages">لا توجد صفحات لهذا الفصل.</string>
     <string name="sources_enabled">المصادر المفعّلة</string>
     <string name="work_pin_source">ثبّت هذا المصدر لهذا العمل</string>
+
+    <!-- v1.1: work page -->
+    <string name="work_download_all_count">تحميل الكل • %1$d</string>
+    <string name="work_download_unread">تحميل غير المقروءة</string>
+    <string name="work_download_queued">أُضيف %1$d فصل إلى قائمة التنزيل</string>
+    <string name="work_download_skipped_locked">تم تخطي %1$d فصل مقفل</string>
+    <string name="work_download_none_new">لا توجد فصول جديدة للتنزيل</string>
+    <string name="work_status">الحالة</string>
+    <string name="work_reading_time">وقت القراءة التقريبي</string>
+    <string name="work_genres">التصنيفات</string>
+    <string name="work_mark_all_read">تعليم الكل كمقروء</string>
+    <string name="work_mark_all_unread">تعليم الكل كغير مقروء</string>
+    <string name="work_share">مشاركة</string>
+
+    <!-- v1.1: chapters screen -->
+    <string name="chapters_search_hint">ابحث برقم الفصل أو اسمه…</string>
+    <string name="chapter_read">مقروء</string>
+    <string name="chapter_download">تنزيل الفصل</string>
+    <string name="chapter_unread">غير مقروء</string>
+    <string name="chapters_sort_desc">الأحدث أولًا</string>
+    <string name="chapters_sort_asc">الأقدم أولًا</string>
+
+    <!-- v1.1: downloads queue -->
+    <string name="downloads_active">التنزيلات الجارية</string>
+    <string name="downloads_pause_all">إيقاف الكل</string>
+    <string name="downloads_resume_all">استئناف الكل</string>
+    <string name="downloads_waiting_wifi">بانتظار Wi-Fi</string>
+    <string name="downloads_state_queued">في الانتظار</string>
+    <string name="downloads_state_paused">متوقف مؤقتًا</string>
+    <string name="downloads_state_failed">فشل</string>
+
+    <!-- v1.1: reader pro -->
+    <string name="reader_settings">إعدادات القراءة</string>
+    <string name="reader_remember_work">تذكّر الإعدادات لهذه المانجا</string>
+    <string name="reader_remember_work_desc">تُحفظ إعدادات هذا القسم لهذا العمل فقط</string>
+    <string name="reader_auto_scroll">تمرير تلقائي</string>
+    <string name="reader_auto_scroll_speed">سرعة التمرير التلقائي</string>
+    <string name="reader_brightness">سطوع القراءة</string>
+    <string name="reader_brightness_system">سطوع النظام</string>
+    <string name="reader_bookmark_add">وضع علامة على هذه الصفحة</string>
+    <string name="reader_bookmark_remove">إزالة علامة هذه الصفحة</string>
+    <string name="reader_chapter_list">قائمة الفصول</string>
+    <string name="reader_keep_screen_on">إبقاء الشاشة مضيئة</string>
+    <string name="reader_preload">تحميل الصفحات مسبقًا</string>
+    <string name="reader_preload_value">%1$d صفحات تالية</string>
+    <string name="reader_transition">حركة قلب الصفحة</string>
+    <string name="reader_transition_slide">انزلاق</string>
+    <string name="reader_transition_fade">تلاشٍ</string>
+    <string name="reader_transition_none">بدون حركة</string>
+    <string name="reader_double_tap_zoom">التكبير بنقرتين</string>
+    <string name="speed_slow">بطيء</string>
+    <string name="speed_normal">عادي</string>
+    <string name="speed_fast">سريع</string>
+    <string name="drawer_bookmarks_only">المعلّمة فقط</string>
+    <string name="drawer_view_list">عرض كقائمة</string>
+    <string name="drawer_view_grid">عرض كشبكة</string>
+
+    <!-- v1.1: settings additions -->
+    <string name="settings_reader">القارئ</string>
+    <string name="settings_reader_desc">إبقاء الشاشة مضيئة، التحميل المسبق، حركة الصفحات، التكبير</string>
+    <string name="sort_by">الترتيب</string>
+    <string name="sort_newest_added">الأحدث إضافة</string>
+    <string name="sort_recently_read">الأحدث قراءة</string>
+    <string name="sort_title">الاسم</string>
+    <string name="sort_progress">نسبة التقدم</string>
+    <string name="storage_wifi_only">التنزيل عبر Wi-Fi فقط</string>
+    <string name="storage_wifi_only_desc">تتوقف التنزيلات مؤقتًا على بيانات الهاتف</string>
+    <string name="storage_cache">كاش الصور</string>
+    <string name="storage_cache_clear">مسح الكاش</string>
+    <string name="storage_cache_cleared">تم مسح كاش الصور</string>
+    <string name="grid_columns">أعمدة الشبكة</string>
+
+    <!-- Scope expansion: notifications -->
+    <string name="notif_channel_name">فصول جديدة</string>
+    <string name="notif_channel_desc">تنبيه عند صدور فصول جديدة لأعمالك المفضلة</string>
+    <string name="notif_new_chapters_text">وصل عدد الفصول إلى %1$d (+%2$d جديد)</string>
+    <string name="settings_notifications">إشعارات الفصول الجديدة</string>
+    <string name="settings_notifications_desc">فحص دوري للمفضلة وتنبيه بالجديد</string>
+    <string name="notif_enable">تنبيه عند صدور فصول جديدة للمفضلة</string>
+    <string name="notif_interval">فاصل الفحص</string>
+    <string name="notif_interval_6h">كل ٦ ساعات</string>
+    <string name="notif_interval_12h">كل ١٢ ساعة</string>
+    <string name="notif_interval_daily">يوميًا</string>
+    <string name="notif_permission_note">قد يطلب النظام إذن الإشعارات عند التفعيل.</string>
+
+    <!-- Scope expansion: reading statistics -->
+    <string name="settings_stats">إحصائيات القراءة</string>
+    <string name="settings_stats_desc">فصول وصفحات ووقت قراءتك</string>
+    <string name="stats_chapters_read">فصول منتهية</string>
+    <string name="stats_pages_read">صفحات مقروءة</string>
+    <string name="stats_time">وقت القراءة الكلي</string>
+    <string name="stats_in_progress">أعمال قيد القراءة</string>
+    <string name="stats_completed">أعمال أكملت قراءتها</string>
+    <string name="stats_top_genre">أكثر تصنيف تقرأه</string>
+    <string name="stats_reset">إعادة تعيين الإحصائيات</string>
+    <string name="stats_reset_done">تمت إعادة تعيين الإحصائيات</string>
+    <string name="stats_none">—</string>
+
+    <!-- Scope expansion: app lock -->
+    <string name="settings_lock">قفل التطبيق</string>
+    <string name="settings_lock_desc">بصمة أو وجه أو رمز الجهاز</string>
+    <string name="lock_enable">تفعيل قفل التطبيق</string>
+    <string name="lock_timeout">إعادة القفل بعد الخلفية لمدة</string>
+    <string name="lock_timeout_now">فورًا</string>
+    <string name="lock_timeout_min">%1$d دقيقة</string>
+    <string name="lock_title">التطبيق مقفل</string>
+    <string name="lock_unlock">فتح القفل</string>
+    <string name="lock_prompt_title">فتح مانجتي</string>
+    <string name="lock_prompt_subtitle">استخدم بصمتك أو رمز جهازك</string>
+    <string name="lock_unavailable">لا توجد بصمة أو رمز جهاز مُعدّ على هذا الجهاز — لم يُفعّل القفل حتى لا تُحبس خارجه.</string>
+
+    <!-- Scope expansion: source management -->
+    <string name="sources_check_all">فحص الكل</string>
+    <string name="sources_checking">جارٍ الفحص… %1$d/%2$d</string>
+    <string name="sources_last_check">آخر فحص: %1$s</string>
+    <string name="sources_never_checked">لم يُفحص بعد</string>
+    <string name="health_ok">شغال</string>
+    <string name="health_challenge">يحتاج تحقق</string>
+    <string name="health_down">لا يرد</string>
+    <string name="health_unknown">غير مفحوص</string>
+    <string name="source_open_captcha">فتح شاشة التحقق</string>
+    <string name="source_clear_cookies">مسح الكوكيز</string>
+    <string name="source_recheck">إعادة فحص الحالة</string>
+    <string name="source_edit_domain">تعديل الدومين</string>
+    <string name="source_reset">إعادة تعيين</string>
+    <string name="source_cookies_cleared">تم مسح كوكيز %1$s</string>
+    <string name="source_reset_done">تمت إعادة تعيين %1$s</string>
+    <string name="source_domain_custom">دومين مخصص…</string>
+    <string name="source_domain_current">الحالي: %1$s</string>
+    <string name="source_add">إضافة موقع</string>
+    <string name="source_add_hint">الصق رابط الموقع</string>
+    <string name="source_add_probe">فحص وإضافة</string>
+    <string name="source_add_probing">جارٍ فحص الموقع…</string>
+    <string name="source_add_incompatible">الموقع غير متوافق — ليس مبنيًا على محرك wp-manga/Madara المدعوم</string>
+    <string name="source_add_network">تعذّر الوصول إلى الموقع — تحقق من الرابط والاتصال</string>
+    <string name="source_add_added">أُضيف «%1$s» كمصدر جديد</string>
+    <string name="source_delete_custom">حذف هذا المصدر</string>
+    <string name="source_drag_hint">اسحب من المقبض لإعادة ترتيب الأولوية — الترتيب يكسر التعادل عند تساوي الفصول، والمصدر الأعلى يرد أولًا غالبًا.</string>
+
+    <!-- Scope expansion: continue reading + reader extras -->
+    <string name="continue_card_chapter">الفصل %1$s</string>
+    <string name="work_continue_numbered">أكمل • الفصل %1$s</string>
+    <string name="card_new_badge">+%1$d جديد</string>
+    <string name="reader_background">خلفية الصفحات</string>
+    <string name="reader_bg_black">أسود</string>
+    <string name="reader_bg_gray">رمادي غامق</string>
+    <string name="reader_bg_sepia">سيبيا</string>
+    <string name="reader_tap_zones">مناطق اللمس</string>
+    <string name="reader_tap_standard">قياسي</string>
+    <string name="reader_tap_inverted">معكوس</string>
+    <string name="reader_tap_pages_only">اللمس للصفحات فقط</string>
+    <string name="reader_tap_pages_only_hint">في هذا الوضع: اضغط مطولًا في المنتصف لفتح القائمة</string>
+
+    <!-- Research batch (2026-11-30) -->
+    <string name="storage_delete_after_read">حذف التنزيلات بعد القراءة</string>
+    <string name="storage_delete_after_read_desc">تُحذف الفصول المقروءة تلقائيًا؛ الفصول التي فيها صفحات محفوظة لا تُحذف أبدًا</string>
+    <string name="storage_delete_off">إيقاف</string>
+    <string name="storage_delete_keep">الاحتفاظ بآخر %1$d فصول</string>
+    <string name="storage_delete_keep_label">عدد الفصول المحفوظة لكل عمل</string>
+    <string name="backup_folder">مجلد النسخ الاحتياطي التلقائي</string>
+    <string name="backup_folder_desc">تُكتب النسخ التلقائية أيضًا في هذا المجلد (اختر مجلدًا متزامنًا سحابيًا لحفظها بأمان)</string>
+    <string name="backup_folder_default">مجلد التطبيق فقط</string>
+    <string name="backup_folder_choose">اختيار مجلد</string>
+    <string name="notif_battery">تحسين البطارية</string>
+    <string name="notif_battery_desc">بعض الهواتف تقتل الفحص في الخلفية. استثنِ التطبيق لتصل تنبيهات الفصول الجديدة في وقتها.</string>
+    <string name="notif_battery_ok">التطبيق مستثنى من تحسين البطارية</string>
+    <string name="notif_battery_fix">استثناء التطبيق</string>
+    <string name="notif_last_check">آخر فحص للتحديثات: %1$s</string>
+    <string name="notif_last_check_never">لم يجرِ أي فحص تحديثات بعد</string>
+    <string name="notif_check_log">أحدث الفحوصات</string>
+    <string name="reader_page_failed">فشل تحميل هذه الصفحة</string>
+    <string name="reader_try_other_copy">جرّب نسخة أخرى</string>
+    <string name="reader_other_copy_none">لا توجد نسخة أخرى لهذا العمل</string>
+    <string name="reader_webtoon_auto">تم التبديل إلى وضع الويبتون تلقائيًا لهذه السلسلة</string>
+    <string name="reader_incognito">وضع التخفي</string>
+    <string name="reader_incognito_on">التخفي مفعّل — هذه القراءة لن تُسجَّل</string>
+    <string name="settings_incognito_desc">عند التفعيل لا تُحفظ القراءة في السجل ولا التقدم ولا الإحصائيات</string>
+    <string name="work_auto_download">تنزيل الفصول الجديدة تلقائيًا</string>
+    <string name="list_auto_download">تنزيل الفصول الجديدة في هذه القائمة تلقائيًا</string>
+    <string name="update_available_title">يوجد تحديث</string>
+    <string name="update_available_text">الإصدار %1$s جاهز. لديك %2$s.</string>
+    <string name="update_download">تنزيل التحديث</string>
+    <string name="update_skip">تخطي هذا الإصدار</string>
+    <string name="update_later">لاحقًا</string>
+    <string name="update_backup_first">انسخ احتياطيًا الآن قبل التحديث</string>
+    <string name="update_backup_done">تم حفظ النسخة الاحتياطية</string>
+    <string name="source_domain_edit">تعديل الدومين</string>
+    <string name="drawer_current">الحالي</string>
+    <string name="continue_card_title">أكمل القراءة</string>
 </resources>

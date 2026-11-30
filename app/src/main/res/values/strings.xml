@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Manga Reader</string>
+    <string name="app_name">Mangaty</string>
 
     <!-- Tabs (exactly five) -->
     <string name="tab_latest">Latest</string>
@@ -171,4 +171,193 @@
     <string name="reader_no_pages">No pages found for this chapter.</string>
     <string name="sources_enabled">Enabled sources</string>
     <string name="work_pin_source">Pin this source for this work</string>
+
+    <!-- v1.1: work page -->
+    <string name="work_download_all_count">Download all • %1$d</string>
+    <string name="work_download_unread">Download unread only</string>
+    <string name="work_download_queued">%1$d chapters added to the download queue</string>
+    <string name="work_download_skipped_locked">%1$d locked chapters skipped</string>
+    <string name="work_download_none_new">Nothing new to download</string>
+    <string name="work_status">Status</string>
+    <string name="work_reading_time">Estimated reading time</string>
+    <string name="work_genres">Genres</string>
+    <string name="work_mark_all_read">Mark all as read</string>
+    <string name="work_mark_all_unread">Mark all as unread</string>
+    <string name="work_share">Share</string>
+
+    <!-- v1.1: chapters screen -->
+    <string name="chapters_search_hint">Search by chapter number or name…</string>
+    <string name="chapter_read">Read</string>
+    <string name="chapter_download">Download chapter</string>
+    <string name="chapter_unread">Unread</string>
+    <string name="chapters_sort_desc">Newest first</string>
+    <string name="chapters_sort_asc">Oldest first</string>
+
+    <!-- v1.1: downloads queue -->
+    <string name="downloads_active">Active downloads</string>
+    <string name="downloads_pause_all">Pause all</string>
+    <string name="downloads_resume_all">Resume all</string>
+    <string name="downloads_waiting_wifi">Waiting for Wi-Fi</string>
+    <string name="downloads_state_queued">Queued</string>
+    <string name="downloads_state_paused">Paused</string>
+    <string name="downloads_state_failed">Failed</string>
+
+    <!-- v1.1: reader pro -->
+    <string name="reader_settings">Reader settings</string>
+    <string name="reader_remember_work">Remember settings for this manga</string>
+    <string name="reader_remember_work_desc">"This section's settings are kept for this work only"</string>
+    <string name="reader_auto_scroll">Auto-scroll</string>
+    <string name="reader_auto_scroll_speed">Auto-scroll speed</string>
+    <string name="reader_brightness">Reading brightness</string>
+    <string name="reader_brightness_system">System brightness</string>
+    <string name="reader_bookmark_add">Bookmark this page</string>
+    <string name="reader_bookmark_remove">"Remove this page's bookmark"</string>
+    <string name="reader_chapter_list">Chapter list</string>
+    <string name="reader_keep_screen_on">Keep screen on</string>
+    <string name="reader_preload">Preload pages</string>
+    <string name="reader_preload_value">Next %1$d pages</string>
+    <string name="reader_transition">Page transition</string>
+    <string name="reader_transition_slide">Slide</string>
+    <string name="reader_transition_fade">Fade</string>
+    <string name="reader_transition_none">None</string>
+    <string name="reader_double_tap_zoom">Double-tap to zoom</string>
+    <string name="speed_slow">Slow</string>
+    <string name="speed_normal">Normal</string>
+    <string name="speed_fast">Fast</string>
+    <string name="drawer_bookmarks_only">Bookmarked only</string>
+    <string name="drawer_view_list">List view</string>
+    <string name="drawer_view_grid">Grid view</string>
+
+    <!-- v1.1: settings additions -->
+    <string name="settings_reader">Reader</string>
+    <string name="settings_reader_desc">Keep screen on, preload, page transitions, zoom</string>
+    <string name="sort_by">Sort</string>
+    <string name="sort_newest_added">Newest added</string>
+    <string name="sort_recently_read">Recently read</string>
+    <string name="sort_title">Name</string>
+    <string name="sort_progress">Progress</string>
+    <string name="storage_wifi_only">Download on Wi-Fi only</string>
+    <string name="storage_wifi_only_desc">Downloads pause on mobile data</string>
+    <string name="storage_cache">Image cache</string>
+    <string name="storage_cache_clear">Clear cache</string>
+    <string name="storage_cache_cleared">Image cache cleared</string>
+    <string name="grid_columns">Grid columns</string>
+
+    <!-- Scope expansion: notifications -->
+    <string name="notif_channel_name">New chapters</string>
+    <string name="notif_channel_desc">Alerts when favourited works get new chapters</string>
+    <string name="notif_new_chapters_text">Now at %1$d chapters (+%2$d new)</string>
+    <string name="settings_notifications">New chapter alerts</string>
+    <string name="settings_notifications_desc">Periodic checks of favourites</string>
+    <string name="notif_enable">Alert on new chapters for favourites</string>
+    <string name="notif_interval">Check interval</string>
+    <string name="notif_interval_6h">Every 6 hours</string>
+    <string name="notif_interval_12h">Every 12 hours</string>
+    <string name="notif_interval_daily">Daily</string>
+    <string name="notif_permission_note">The system may ask for the notifications permission when enabling.</string>
+
+    <!-- Scope expansion: reading statistics -->
+    <string name="settings_stats">Reading statistics</string>
+    <string name="settings_stats_desc">Your chapters, pages and reading time</string>
+    <string name="stats_chapters_read">Chapters finished</string>
+    <string name="stats_pages_read">Pages read</string>
+    <string name="stats_time">Total reading time</string>
+    <string name="stats_in_progress">Works in progress</string>
+    <string name="stats_completed">Works finished</string>
+    <string name="stats_top_genre">Top genre</string>
+    <string name="stats_reset">Reset statistics</string>
+    <string name="stats_reset_done">Statistics reset</string>
+    <string name="stats_none">—</string>
+
+    <!-- Scope expansion: app lock -->
+    <string name="settings_lock">App lock</string>
+    <string name="settings_lock_desc">Fingerprint, face or device credential</string>
+    <string name="lock_enable">Enable app lock</string>
+    <string name="lock_timeout">Re-lock after background for</string>
+    <string name="lock_timeout_now">Immediately</string>
+    <string name="lock_timeout_min">%1$d min</string>
+    <string name="lock_title">App locked</string>
+    <string name="lock_unlock">Unlock</string>
+    <string name="lock_prompt_title">Unlock Mangaty</string>
+    <string name="lock_prompt_subtitle">Use your fingerprint or device credential</string>
+    <string name="lock_unavailable">No biometric or device credential is set up on this device — the lock was not enabled so you cannot be locked out.</string>
+
+    <!-- Scope expansion: source management -->
+    <string name="sources_check_all">Check all</string>
+    <string name="sources_checking">Checking… %1$d/%2$d</string>
+    <string name="sources_last_check">Last check: %1$s</string>
+    <string name="sources_never_checked">Not checked yet</string>
+    <string name="health_ok">Working</string>
+    <string name="health_challenge">Needs verification</string>
+    <string name="health_down">Unreachable</string>
+    <string name="health_unknown">Unchecked</string>
+    <string name="source_open_captcha">Open verification screen</string>
+    <string name="source_clear_cookies">Clear cookies</string>
+    <string name="source_recheck">Re-check status</string>
+    <string name="source_edit_domain">Edit domain</string>
+    <string name="source_reset">Reset</string>
+    <string name="source_cookies_cleared">Cookies cleared for %1$s</string>
+    <string name="source_reset_done">Reset %1$s</string>
+    <string name="source_domain_custom">Custom domain…</string>
+    <string name="source_domain_current">Current: %1$s</string>
+    <string name="source_add">Add a site</string>
+    <string name="source_add_hint">Paste the site URL</string>
+    <string name="source_add_probe">Probe &amp; add</string>
+    <string name="source_add_probing">Probing the site…</string>
+    <string name="source_add_incompatible">Site not compatible — it is not built on the supported wp-manga/Madara engine</string>
+    <string name="source_add_network">Could not reach the site — check the URL and connection</string>
+    <string name="source_add_added">Added “%1$s” as a new source</string>
+    <string name="source_delete_custom">Remove this source</string>
+    <string name="source_drag_hint">Drag the handle to reorder priority — order breaks ties when chapter counts are equal, and higher sources tend to answer first.</string>
+
+    <!-- Scope expansion: continue reading + reader extras -->
+    <string name="continue_card_chapter">Chapter %1$s</string>
+    <string name="work_continue_numbered">Continue • Chapter %1$s</string>
+    <string name="card_new_badge">+%1$d new</string>
+    <string name="reader_background">Page background</string>
+    <string name="reader_bg_black">Black</string>
+    <string name="reader_bg_gray">Dark gray</string>
+    <string name="reader_bg_sepia">Sepia</string>
+    <string name="reader_tap_zones">Tap zones</string>
+    <string name="reader_tap_standard">Standard</string>
+    <string name="reader_tap_inverted">Inverted</string>
+    <string name="reader_tap_pages_only">Taps turn pages only</string>
+    <string name="reader_tap_pages_only_hint">In this mode: long-press the centre to open the menu</string>
+
+    <!-- Research batch (2026-11-30) -->
+    <string name="storage_delete_after_read">Delete downloads after reading</string>
+    <string name="storage_delete_after_read_desc">Read chapters are removed automatically; bookmarked chapters are always kept</string>
+    <string name="storage_delete_off">Off</string>
+    <string name="storage_delete_keep">Keep last %1$d chapters</string>
+    <string name="storage_delete_keep_label">Chapters to keep per work</string>
+    <string name="backup_folder">Automatic backup folder</string>
+    <string name="backup_folder_desc">Auto backups are also written to this folder (pick a cloud-synced folder to keep them safe)</string>
+    <string name="backup_folder_default">App folder only</string>
+    <string name="backup_folder_choose">Choose folder</string>
+    <string name="notif_battery">Battery optimisation</string>
+    <string name="notif_battery_desc">Some phones kill background checks. Exempt the app so new-chapter alerts arrive on time.</string>
+    <string name="notif_battery_ok">App is exempt from battery optimisation</string>
+    <string name="notif_battery_fix">Exempt the app</string>
+    <string name="notif_last_check">Last update check: %1$s</string>
+    <string name="notif_last_check_never">No update check has run yet</string>
+    <string name="notif_check_log">Recent checks</string>
+    <string name="reader_page_failed">This page failed to load</string>
+    <string name="reader_try_other_copy">Try another copy</string>
+    <string name="reader_other_copy_none">No other copy of this work is available</string>
+    <string name="reader_webtoon_auto">Switched to webtoon mode automatically for this series</string>
+    <string name="reader_incognito">Incognito mode</string>
+    <string name="reader_incognito_on">Incognito is on — this reading is not recorded</string>
+    <string name="settings_incognito_desc">While on, reading is not saved to history, progress or statistics</string>
+    <string name="work_auto_download">Auto-download new chapters</string>
+    <string name="list_auto_download">Auto-download new chapters in this list</string>
+    <string name="update_available_title">Update available</string>
+    <string name="update_available_text">Version %1$s is ready. You have %2$s.</string>
+    <string name="update_download">Download update</string>
+    <string name="update_skip">Skip this version</string>
+    <string name="update_later">Later</string>
+    <string name="update_backup_first">Back up now before updating</string>
+    <string name="update_backup_done">Backup saved</string>
+    <string name="source_domain_edit">Edit domain</string>
+    <string name="drawer_current">Current</string>
+    <string name="continue_card_title">Continue reading</string>
 </resources>

@@ -159,6 +159,9 @@ class AppContainer(context: Context) {
         // bundled config stays active if the fetch fails. A refreshed config
         // takes effect on the next app start (registry is immutable here).
         scope.launch { runCatching { remoteConfig.refresh() } }
+        // v1.1.0 rename migration: Downloads/MangaReader → Downloads/Mangaty
+        // (MediaStore RELATIVE_PATH rewrite; URIs in records stay valid).
+        scope.launch { runCatching { downloadsRepository.migrateLegacyDownloadsFolder() } }
         // Source management: rebuild the effective registry when the user's
         // domain overrides or custom sources change.
         refreshRegistry(settingsStore.settings.value)
