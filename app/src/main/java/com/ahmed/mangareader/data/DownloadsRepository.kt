@@ -2,6 +2,10 @@ package com.ahmed.mangareader.data
 
 import android.content.ContentValues
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
@@ -14,11 +18,16 @@ import com.ahmed.mangareader.model.Chapter
 import com.ahmed.mangareader.model.Page
 import com.ahmed.mangareader.settings.AppSettings
 import com.ahmed.mangareader.settings.StorageLayout
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -26,12 +35,32 @@ import java.io.File
  *  once Ahmed chooses the app's name. */
 const val APP_DOWNLOADS_FOLDER = "MangaReader"
 
+/** One chapter in the shared download queue (v1.1). */
+enum class QueueState { QUEUED, DOWNLOADING, PAUSED, WAITING_NETWORK, COMPLETED, FAILED }
+
+data class QueueItem(
+    val id: String,
+    val workId: String,
+    val workTitle: String,
+    val thumbnailUrl: String?,
+    val sourceId: String,
+    val chapter: Chapter,
+    val state: QueueState = QueueState.QUEUED,
+    val pagesDone: Int = 0,
+    val pagesTotal: Int = 0,
+    val error: String? = null,
+)
+
 /**
  * Downloads chapters as CBZ through the backend DownloadManager/CbzDownloader
  * (staging in the app cache), then publishes the finished CBZ to the user's
  * chosen location: the public Downloads/<APP_DOWNLOADS_FOLDER> folder via
  * MediaStore (default) or a user-picked SAF tree. Records live in
  * [DownloadsStore]; the Home page is driven by them.
+ *
+ * v1.1: all downloads (single chapter, download-all, download-unread) go
+ * through ONE sequential queue exposed as [queue], with pause-all /
+ * resume-all and an optional Wi-Fi-only gate.
  */
 class DownloadsRepository(
     private val context: Context,
@@ -40,19 +69,231 @@ class DownloadsRepository(
     private val fetchBytes: suspend (url: String, referer: String?) -> ByteArray,
 ) {
     private val stagingRoot = File(context.cacheDir, "cbz-staging")
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private val _jobs = MutableStateFlow<List<com.ahmed.mangareader.download.DownloadJob>>(emptyList())
-    val jobs: StateFlow<List<com.ahmed.mangareader.download.DownloadJob>> = _jobs.asStateFlow()
+    private val _queue = MutableStateFlow<List<QueueItem>>(emptyList())
+    val queue: StateFlow<List<QueueItem>> = _queue.asStateFlow()
 
-    private fun newManager(settings: AppSettings, sourceId: String): DownloadManager =
-        DownloadManager(
-            pagesProvider = { chapter -> pagesProvider(sourceId, chapter) },
+    private var processor: Job? = null
+    private var currentItemId: String? = null
+    private var lastSettings: AppSettings? = null
+    private var seq = 0
+
+    init {
+        // When a suitable network appears, a Wi-Fi-waiting queue resumes itself.
+        runCatching {
+            val cm = context.getSystemService(ConnectivityManager::class.java)
+            val request = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            cm?.registerNetworkCallback(request, object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    if (_queue.value.any { it.state == QueueState.WAITING_NETWORK }) kick()
+                }
+            })
+        }
+    }
+
+    // ------------------------------------------------------------ queue API
+
+    /**
+     * Add chapters to the queue. Chapters already downloaded or already in
+     * the queue are skipped. Returns how many were actually added.
+     */
+    fun enqueue(
+        settings: AppSettings,
+        workId: String,
+        workTitle: String,
+        thumbnailUrl: String?,
+        sourceId: String,
+        chapters: List<Chapter>,
+    ): Int {
+        lastSettings = settings
+        val downloaded = store.state.value.records
+            .filter { it.workId == workId }
+            .map { it.chapterUrl }
+            .toSet()
+        val inQueue = _queue.value
+            .filter { it.state != QueueState.FAILED }
+            .map { it.workId to it.chapter.url }
+            .toSet()
+        val fresh = chapters.filter { ch ->
+            ch.url !in downloaded && (workId to ch.url) !in inQueue
+        }
+        if (fresh.isEmpty()) return 0
+        _queue.value = _queue.value + fresh.map { ch ->
+            QueueItem(
+                id = "q-${++seq}",
+                workId = workId, workTitle = workTitle, thumbnailUrl = thumbnailUrl,
+                sourceId = sourceId, chapter = ch,
+            )
+        }
+        kick()
+        return fresh.size
+    }
+
+    fun queueItemFor(workId: String, chapterUrl: String): QueueItem? =
+        _queue.value.firstOrNull { it.workId == workId && it.chapter.url == chapterUrl }
+
+    fun pauseAll() {
+        processor?.cancel()
+        processor = null
+        currentItemId = null
+        _queue.value = _queue.value.map { item ->
+            when (item.state) {
+                QueueState.QUEUED, QueueState.DOWNLOADING,
+                QueueState.WAITING_NETWORK -> item.copy(state = QueueState.PAUSED)
+                else -> item
+            }
+        }
+    }
+
+    fun resumeAll() {
+        _queue.value = _queue.value.map { item ->
+            when (item.state) {
+                QueueState.PAUSED, QueueState.FAILED, QueueState.WAITING_NETWORK ->
+                    item.copy(state = QueueState.QUEUED, error = null)
+                else -> item
+            }
+        }
+        kick()
+    }
+
+    /** Pause or resume one queued chapter (used by the Chapters screen). */
+    fun togglePauseItem(id: String) {
+        val item = _queue.value.firstOrNull { it.id == id } ?: return
+        when (item.state) {
+            QueueState.QUEUED, QueueState.WAITING_NETWORK -> updateItem(id) { it.copy(state = QueueState.PAUSED) }
+            QueueState.DOWNLOADING -> {
+                updateItem(id) { it.copy(state = QueueState.PAUSED) }
+                if (currentItemId == id) {
+                    processor?.cancel()
+                    processor = null
+                    currentItemId = null
+                    kick()
+                }
+            }
+            QueueState.PAUSED, QueueState.FAILED -> {
+                updateItem(id) { it.copy(state = QueueState.QUEUED, error = null) }
+                kick()
+            }
+            QueueState.COMPLETED -> Unit
+        }
+    }
+
+    fun dismissItem(id: String) {
+        if (currentItemId == id) {
+            processor?.cancel()
+            processor = null
+            currentItemId = null
+        }
+        _queue.value = _queue.value.filterNot { it.id == id }
+        kick()
+    }
+
+    // ------------------------------------------------------------ processor
+
+    private fun kick() {
+        if (processor?.isActive == true) return
+        val settings = lastSettings ?: return
+        processor = scope.launch { processQueue(settings) }
+    }
+
+    private suspend fun processQueue(settings: AppSettings) {
+        while (true) {
+            val next = _queue.value.firstOrNull { it.state == QueueState.QUEUED } ?: return
+            if (settings.wifiOnlyDownloads && !isOnWifiOrUnmetered()) {
+                updateItem(next.id) { it.copy(state = QueueState.WAITING_NETWORK) }
+                return
+            }
+            currentItemId = next.id
+            updateItem(next.id) { it.copy(state = QueueState.DOWNLOADING, error = null) }
+            try {
+                val record = downloadAndPublish(settings, next) { done, total ->
+                    updateItem(next.id) { it.copy(pagesDone = done, pagesTotal = total) }
+                }
+                store.upsert(record)
+                _queue.value = _queue.value.filterNot { it.id == next.id }
+            } catch (e: CancellationException) {
+                // pauseAll / per-item pause: state was already set to PAUSED.
+                val current = _queue.value.firstOrNull { it.id == next.id }
+                if (current != null && current.state == QueueState.DOWNLOADING) {
+                    updateItem(next.id) { it.copy(state = QueueState.PAUSED) }
+                }
+                currentItemId = null
+                return
+            } catch (e: Exception) {
+                updateItem(next.id) {
+                    it.copy(state = QueueState.FAILED, error = e.message ?: "download failed")
+                }
+            }
+            currentItemId = null
+        }
+    }
+
+    private fun updateItem(id: String, transform: (QueueItem) -> QueueItem) {
+        _queue.value = _queue.value.map { if (it.id == id) transform(it) else it }
+    }
+
+    private fun isOnWifiOrUnmetered(): Boolean = runCatching {
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return true
+        val network = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+    }.getOrDefault(true)
+
+    /** Download one chapter's CBZ into staging and publish it. */
+    private suspend fun downloadAndPublish(
+        settings: AppSettings,
+        item: QueueItem,
+        onProgress: (done: Int, total: Int) -> Unit,
+    ): DownloadRecord {
+        val manager = DownloadManager(
+            pagesProvider = { chapter -> pagesProvider(item.sourceId, chapter) },
             downloader = CbzDownloader(fetchBytes),
             downloadsRoot = stagingRoot,
             layout = settings.storageLayout,
         )
+        val job = manager.enqueue(item.workId, item.workTitle, item.chapter)
+        val runner = scope.async { manager.runJob(job.id) }
+        try {
+            while (!runner.isCompleted) {
+                manager.job(job.id)?.let { j -> onProgress(j.pagesDone, j.pagesTotal) }
+                kotlinx.coroutines.delay(200)
+            }
+            runner.await()
+        } catch (e: CancellationException) {
+            runner.cancel()
+            throw e
+        }
+        val finished = manager.job(job.id) ?: error("download job vanished")
+        if (finished.state != DownloadState.COMPLETED || finished.cbzFile == null) {
+            throw IllegalStateException(finished.error ?: "download failed")
+        }
+        val staged = finished.cbzFile!!
+        val targetName = publishedFileName(settings.storageLayout, item.workTitle, item.chapter.name)
+        val uri = publish(staged, settings, targetName, item.workTitle)
+        val record = DownloadRecord(
+            workId = item.workId,
+            workTitle = item.workTitle,
+            thumbnailUrl = item.thumbnailUrl,
+            sourceId = item.sourceId,
+            chapterUrl = item.chapter.url,
+            chapterName = item.chapter.name,
+            fileUri = uri.toString(),
+            fileName = targetName,
+            sizeBytes = staged.length(),
+            pageCount = finished.pagesTotal,
+            downloadedAtMillis = System.currentTimeMillis(),
+        )
+        staged.delete()
+        return record
+    }
 
-    /** Download one chapter and publish it. Returns the stored record. */
+    // ------------------------------------------------------------ single-shot API (compat)
+
+    /** Download one chapter now (via the queue) and return its record. */
     suspend fun downloadChapter(
         settings: AppSettings,
         workId: String,
@@ -61,45 +302,24 @@ class DownloadsRepository(
         sourceId: String,
         chapter: Chapter,
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
-    ): DownloadRecord = withContext(Dispatchers.IO) {
-        val manager = newManager(settings, sourceId)
-        val job = manager.enqueue(workId, workTitle, chapter)
-        _jobs.value = manager.allJobs()
-        // Run with progress polling on the manager's job table.
-        val runner = async { manager.runJob(job.id) }
-        while (!runner.isCompleted) {
-            manager.job(job.id)?.let { j ->
-                onProgress(j.pagesDone, j.pagesTotal)
-                _jobs.value = manager.allJobs()
+    ): DownloadRecord {
+        store.recordFor(workId, chapter.url)?.let { return it }
+        enqueue(settings, workId, workTitle, thumbnailUrl, sourceId, listOf(chapter))
+        // Wait until the record lands or the item fails.
+        while (true) {
+            store.recordFor(workId, chapter.url)?.let { return it }
+            val item = queueItemFor(workId, chapter.url)
+            if (item != null) {
+                onProgress(item.pagesDone, item.pagesTotal)
+                if (item.state == QueueState.FAILED) {
+                    throw IllegalStateException(item.error ?: "download failed")
+                }
             }
             kotlinx.coroutines.delay(200)
         }
-        runner.await()
-        val finished = manager.job(job.id) ?: error("download job vanished")
-        _jobs.value = manager.allJobs()
-        if (finished.state != DownloadState.COMPLETED || finished.cbzFile == null) {
-            throw IllegalStateException(finished.error ?: "download failed")
-        }
-        val staged = finished.cbzFile!!
-        val targetName = publishedFileName(settings.storageLayout, workTitle, chapter.name)
-        val uri = publish(staged, settings, targetName, workTitle)
-        val record = DownloadRecord(
-            workId = workId,
-            workTitle = workTitle,
-            thumbnailUrl = thumbnailUrl,
-            sourceId = sourceId,
-            chapterUrl = chapter.url,
-            chapterName = chapter.name,
-            fileUri = uri.toString(),
-            fileName = targetName,
-            sizeBytes = staged.length(),
-            pageCount = finished.pagesTotal,
-            downloadedAtMillis = System.currentTimeMillis(),
-        )
-        store.upsert(record)
-        staged.delete()
-        record
     }
+
+    // ------------------------------------------------------------ publishing
 
     private fun publishedFileName(layout: StorageLayout, workTitle: String, chapterName: String): String =
         when (layout) {

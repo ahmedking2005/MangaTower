@@ -13,8 +13,8 @@ android {
         applicationId = "com.ahmed.mangareader"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
         // Single-arch delivery (Ahmed's rule): arm64-v8a only.
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -73,6 +73,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
     implementation("androidx.work:work-runtime-ktx:2.12.0")
     implementation("androidx.documentfile:documentfile:1.0.1")
+    // App lock (v1.1): BiometricPrompt with device-credential fallback.
+    implementation("androidx.biometric:biometric:1.1.0")
 
     implementation("io.coil-kt.coil3:coil-compose:3.6.3")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.6.3")

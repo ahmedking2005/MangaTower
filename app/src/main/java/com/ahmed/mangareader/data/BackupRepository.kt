@@ -21,6 +21,7 @@ import java.io.File
  * can still use the structured fields.
  */
 class BackupRepository(
+    private val context: android.content.Context,
     private val store: FileLibraryStore,
     private val settingsStore: SettingsStore,
     private val favouritesStore: FavouritesStore,
@@ -53,7 +54,26 @@ class BackupRepository(
     suspend fun writeAutoBackup(): File = withContext(Dispatchers.IO) {
         backupsDir.mkdirs()
         val file = File(backupsDir, "auto-backup.json")
-        file.writeText(exportJson())
+        val text = exportJson()
+        file.writeText(text)
+        // Research batch #3: also write into the user-chosen folder (e.g. a
+        // cloud-synced SAF tree) when one is set — the app-private copy
+        // alone dies with the app.
+        settingsStore.settings.value.autoBackupFolderUri?.let { uriText ->
+            runCatching {
+                val tree = androidx.documentfile.provider.DocumentFile
+                    .fromTreeUri(context, android.net.Uri.parse(uriText))
+                if (tree != null && tree.canWrite()) {
+                    tree.findFile("auto-backup.json")?.delete()
+                    val doc = tree.createFile("application/json", "auto-backup.json")
+                    if (doc != null) {
+                        context.contentResolver.openOutputStream(doc.uri)?.use { out ->
+                            out.write(text.toByteArray())
+                        }
+                    }
+                }
+            }
+        }
         settingsStore.update { it.copy(lastBackupMillis = System.currentTimeMillis()) }
         file
     }

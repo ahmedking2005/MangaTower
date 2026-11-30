@@ -24,6 +24,7 @@ class AutoBackupWorker(context: Context, params: WorkerParameters) : CoroutineWo
         val filesDir = applicationContext.filesDir
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val repo = BackupRepository(
+            context = applicationContext,
             store = FileLibraryStore(File(filesDir, "library.json")),
             settingsStore = SettingsStore(File(filesDir, "settings.json"), scope),
             favouritesStore = FavouritesStore(File(filesDir, "favourites.json")),

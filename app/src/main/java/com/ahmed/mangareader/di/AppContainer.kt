@@ -8,16 +8,22 @@ import com.ahmed.mangareader.data.DownloadsRepository
 import com.ahmed.mangareader.data.DownloadsStore
 import com.ahmed.mangareader.data.FavouritesStore
 import com.ahmed.mangareader.data.SettingsStore
+import com.ahmed.mangareader.data.SourceHealthStore
+import com.ahmed.mangareader.engine.MadaraProbe
 import com.ahmed.mangareader.feed.LatestUpdatesFeed
 import com.ahmed.mangareader.library.FileLibraryStore
 import com.ahmed.mangareader.net.MangaHttpClient
 import com.ahmed.mangareader.net.PersistentCookieJar
 import com.ahmed.mangareader.search.SearchAggregator
+import com.ahmed.mangareader.settings.AppSettings
 import com.ahmed.mangareader.source.MangaSource
+import com.ahmed.mangareader.source.SourceHealthChecker
+import com.ahmed.mangareader.ui.WorkTarget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
@@ -48,7 +54,39 @@ class AppContainer(context: Context) {
     )
     /** Registry seeded from the locally cached remote config when one exists
      *  (the service falls back to the bundled config otherwise). */
-    val registry: SourceRegistry = remoteConfig.registry(http)
+    private val baseRegistry: SourceRegistry = remoteConfig.registry(http)
+
+    /**
+     * The EFFECTIVE registry (v1.1 source management): the base registry
+     * derived with the user's domain overrides and custom sources. Rebuilt
+     * whenever those settings change; everything in the app reads sources
+     * through here.
+     */
+    @Volatile var registry: SourceRegistry = baseRegistry
+        private set
+
+    private var lastDeriveKey: String? = null
+
+    private fun refreshRegistry(settings: AppSettings) {
+        val key = settings.sourceDomainOverrides.entries.joinToString { "${it.key}=${it.value}" } +
+            "|" + settings.customSources.joinToString { "${it.id}@${it.baseUrl}" }
+        if (key == lastDeriveKey) return
+        lastDeriveKey = key
+        registry = baseRegistry.derive(
+            domainOverrides = settings.sourceDomainOverrides,
+            customs = settings.customSources.map { it.toConfig() },
+        )
+    }
+
+    /** Source health-check results, cached with timestamps (إدارة المصادر). */
+    val healthStore = SourceHealthStore(File(filesDir, "source-health.json"))
+    val healthChecker = SourceHealthChecker(fetchStatus = { url -> http.statusCode(url) })
+
+    /** wp-manga/Madara compatibility probe for "إضافة موقع". */
+    val madaraProbe = MadaraProbe(fetch = { url -> http.getString(url) })
+
+    /** A work page to open, delivered by a notification tap. */
+    val pendingWork = MutableStateFlow<WorkTarget?>(null)
 
     val downloadsRepository = DownloadsRepository(
         context = appContext,
@@ -62,11 +100,53 @@ class AppContainer(context: Context) {
     )
 
     val backupRepository = BackupRepository(
+        context = appContext,
         store = libraryStore,
         settingsStore = settingsStore,
         favouritesStore = favouritesStore,
         backupsDir = File(filesDir, "backups"),
     )
+
+    /** Visible log of new-chapter update checks (research batch #4). */
+    val updateCheckLog = com.ahmed.mangareader.data.UpdateCheckLogStore(
+        File(filesDir, "update-check-log.json"),
+    )
+
+    /** Fetch the latest GitHub release payload for the update checker. */
+    suspend fun fetchLatestReleaseJson(): String =
+        http.getString("https://api.github.com/repos/ahmedking2005/MangaReader/releases/latest")
+
+    /**
+     * Delete-after-read cleanup (research batch #1): when a chapter of
+     * [workId] has just been marked read, plan deletions with the backend
+     * policy (bookmarked chapters protected, newest N kept) and delete.
+     */
+    fun runDeleteAfterReadCleanup(workId: String) {
+        val settings = settingsStore.settings.value
+        if (settings.deleteAfterRead != com.ahmed.mangareader.settings.DeleteAfterRead.KEEP_LAST_N) return
+        scope.launch {
+            runCatching {
+                val entry = libraryStore.work(workId)
+                val records = downloadsStore.state.value.records.filter { it.workId == workId }
+                if (records.isEmpty()) return@runCatching
+                val readUrls = libraryStore.chapters(workId)
+                    .filter { it.read }.map { it.url }.toSet()
+                val protectedUrls = entry?.bookmarks?.map { it.chapterUrl }?.toSet() ?: emptySet()
+                val plan = com.ahmed.mangareader.library.DownloadCleanup.planDeletions(
+                    downloads = records.map {
+                        com.ahmed.mangareader.library.DownloadedChapterRef(
+                            it.workId, it.chapterUrl, it.downloadedAtMillis,
+                        )
+                    },
+                    readChapterUrls = readUrls,
+                    protectedChapterUrls = protectedUrls,
+                    keepLastN = settings.deleteKeepLastN,
+                )
+                val byUrl = records.associateBy { it.chapterUrl }
+                plan.forEach { ref -> byUrl[ref.chapterUrl]?.let { downloadsRepository.deleteDownload(it) } }
+            }
+        }
+    }
 
     /** Volume-key events forwarded from MainActivity while the reader is open. */
     private val _volumeKeys = MutableSharedFlow<Int>(extraBufferCapacity = 8)
@@ -79,18 +159,35 @@ class AppContainer(context: Context) {
         // bundled config stays active if the fetch fails. A refreshed config
         // takes effect on the next app start (registry is immutable here).
         scope.launch { runCatching { remoteConfig.refresh() } }
+        // Source management: rebuild the effective registry when the user's
+        // domain overrides or custom sources change.
+        refreshRegistry(settingsStore.settings.value)
+        scope.launch { settingsStore.settings.collect { refreshRegistry(it) } }
     }
 
-    /** Sources the user has enabled in Settings → Sources (all on by default). */
+    /** All sources in the user's priority order (Settings → إدارة المصادر);
+     *  sources missing from the saved order keep config order at the end. */
+    fun orderedSources(): List<MangaSource> {
+        val order = settingsStore.settings.value.sourceOrder
+        if (order.isEmpty()) return registry.sources
+        val rank = order.withIndex().associate { (i, id) -> id to i }
+        return registry.sources.sortedBy { rank[it.id] ?: Int.MAX_VALUE }
+    }
+
+    /** Sources the user has enabled in Settings → Sources (all on by default),
+     *  in priority order. */
     fun enabledSources(): List<MangaSource> {
         val settings = settingsStore.settings.value
         val defaults = registry.config.sources.associate { it.id to it.enabledByDefault }
-        return registry.sources.filter { settings.isSourceEnabled(it.id, defaults[it.id] ?: true) }
+        return orderedSources().filter { settings.isSourceEnabled(it.id, defaults[it.id] ?: true) }
     }
 
     fun sourceById(id: String): MangaSource? = registry.sourceById(id)
 
-    fun aggregator(): SearchAggregator = SearchAggregator(enabledSources())
+    fun aggregator(): SearchAggregator = SearchAggregator(
+        sources = enabledSources(),
+        sourcePriority = orderedSources().map { it.id },
+    )
 
     fun latestFeed(): LatestUpdatesFeed = LatestUpdatesFeed(enabledSources())
 

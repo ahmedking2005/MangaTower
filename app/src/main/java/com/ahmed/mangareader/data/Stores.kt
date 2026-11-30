@@ -134,3 +134,78 @@ class DownloadsStore(private val file: File) {
 
     fun totalBytes(): Long = _state.value.records.sumOf { it.sizeBytes }
 }
+
+// ------------------------------------------------- update-check log (research batch)
+
+@Serializable
+data class UpdateCheckLogFile(
+    val lastCheckMillis: Long = 0,
+    /** Newest-first human-readable lines, e.g. "12:40 — 3 أعمال، فصلان جديدان". */
+    val lines: List<String> = emptyList(),
+)
+
+/**
+ * Visible record of the periodic new-chapter checks (research batch #4):
+ * OEM battery killers silently stop WorkManager on phones like Infinix/XOS,
+ * so the notifications settings show when the last check actually ran plus
+ * a short log — a dead checker is visible instead of silent.
+ */
+class UpdateCheckLogStore(private val file: File) {
+    private val _state = MutableStateFlow(load())
+    val state: StateFlow<UpdateCheckLogFile> = _state.asStateFlow()
+
+    private fun load(): UpdateCheckLogFile =
+        if (!file.exists()) UpdateCheckLogFile()
+        else runCatching { json.decodeFromString(UpdateCheckLogFile.serializer(), file.readText()) }
+            .getOrDefault(UpdateCheckLogFile())
+
+    fun record(line: String) {
+        val next = UpdateCheckLogFile(
+            lastCheckMillis = System.currentTimeMillis(),
+            lines = (listOf(line) + _state.value.lines).take(8),
+        )
+        _state.value = next
+        file.parentFile?.mkdirs()
+        runCatching { file.writeText(json.encodeToString(UpdateCheckLogFile.serializer(), next)) }
+    }
+}
+
+// ------------------------------------------------------------ source health
+
+@Serializable
+data class HealthRecordDto(
+    val health: String,
+    val httpCode: Int? = null,
+    val latencyMillis: Long = 0,
+    val checkedAtMillis: Long = 0,
+)
+
+@Serializable
+data class SourceHealthFile(val results: Map<String, HealthRecordDto> = emptyMap())
+
+/** Cached source health-check results (v1.1 إدارة المصادر — "آخر فحص …"). */
+class SourceHealthStore(private val file: File) {
+    private val _state = MutableStateFlow(load())
+    val state: StateFlow<SourceHealthFile> = _state.asStateFlow()
+
+    private fun load(): SourceHealthFile =
+        if (!file.exists()) SourceHealthFile()
+        else runCatching { json.decodeFromString(SourceHealthFile.serializer(), file.readText()) }
+            .getOrDefault(SourceHealthFile())
+
+    fun resultFor(sourceId: String): HealthRecordDto? = _state.value.results[sourceId]
+
+    fun put(result: com.ahmed.mangareader.source.SourceHealthResult) {
+        val next = SourceHealthFile(
+            _state.value.results + (result.sourceId to HealthRecordDto(
+                health = result.health.name,
+                httpCode = result.httpCode,
+                latencyMillis = result.latencyMillis,
+                checkedAtMillis = result.checkedAtMillis,
+            )),
+        )
+        _state.value = next
+        file.parentFile?.mkdirs()
+        runCatching { file.writeText(json.encodeToString(SourceHealthFile.serializer(), next)) }
+    }
+}
