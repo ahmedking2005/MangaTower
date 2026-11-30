@@ -102,6 +102,7 @@ import com.ahmed.mangatower.ui.CaptchaTarget
 import com.ahmed.mangatower.ui.ReaderTarget
 import com.ahmed.mangatower.ui.components.SegmentedControl
 import com.ahmed.mangatower.ui.components.formatChapterNumber
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
@@ -320,12 +321,15 @@ fun ReaderScreen(
                 source.pageList(chapter.url).map { ReaderPage(remote = it, file = null) }
             }
             if (pages.isEmpty()) error = "empty"
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: ChallengeRequiredException) {
             challengeSource = e.sourceId
         } catch (e: ChapterLockedException) {
             error = "locked"
         } catch (e: Exception) {
-            error = e.message ?: "error"
+            // Localised generic state only — raw exception text never renders.
+            error = "failed"
         } finally {
             loading = false
         }
@@ -508,7 +512,7 @@ fun ReaderScreen(
                         when (error) {
                             "locked" -> stringResource(R.string.reader_locked_msg)
                             "empty" -> stringResource(R.string.reader_no_pages)
-                            else -> error!!
+                            else -> stringResource(R.string.error_load_failed)
                         },
                         color = MaterialTheme.colorScheme.onSurface,
                     )
