@@ -147,14 +147,16 @@ fun SettingsHubScreen(
                         AvatarView(
                             container = container,
                             settings = settings,
-                            displayName = profile.username
+                            displayName = profile.displayName
+                                ?: profile.username
                                 ?: (authState as? com.ahmed.mangatower.cloud.AuthState.SignedIn)?.email,
                             size = 52,
                         )
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                profile.username ?: stringResource(R.string.profile_guest),
+                                profile.displayName ?: profile.username
+                                    ?: stringResource(R.string.profile_guest),
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )

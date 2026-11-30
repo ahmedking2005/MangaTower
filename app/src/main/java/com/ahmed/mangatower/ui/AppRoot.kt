@@ -196,6 +196,19 @@ fun AppRoot(container: AppContainer) {
                 container.pendingWork.value = null
             }
         }
+        // Google sign-in return (v1.4.1): the deep link landed — complete
+        // the PKCE exchange. Success flips the auth state by itself; a
+        // failure becomes a localised notice on the profile screen.
+        val pendingAuthRedirect by container.pendingAuthRedirect.collectAsState()
+        LaunchedEffect(pendingAuthRedirect) {
+            pendingAuthRedirect?.let { uri ->
+                container.pendingAuthRedirect.value = null
+                val result = container.cloudSync.completeGoogleSignIn(uri)
+                if (result is com.ahmed.mangatower.cloud.CloudResult.Err) {
+                    container.cloudSync.setAuthNotice(result.kind)
+                }
+            }
+        }
         // Re-read library state (progress %, history) whenever an overlay closes.
         var refreshKey by remember { mutableStateOf(0) }
         LaunchedEffect(workTarget, readerTarget) {

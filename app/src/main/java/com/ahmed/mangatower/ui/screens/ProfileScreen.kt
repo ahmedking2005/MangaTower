@@ -1,9 +1,11 @@
 package com.ahmed.mangatower.ui.screens
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,11 +31,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +55,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -91,6 +97,7 @@ fun ProfileScreen(
 ) {
     val profile by container.profileStore.state.collectAsState()
     val authState by container.cloudSync.authState.collectAsState()
+    val authNotice by container.cloudSync.authNotice.collectAsState()
     val syncStatus by container.cloudSync.syncStatus.collectAsState()
     val lastSync by container.cloudSync.lastSyncMillis.collectAsState()
     val scope = rememberCoroutineScope()
@@ -151,10 +158,20 @@ fun ProfileScreen(
                             container = container,
                             settings = settings,
                             avatarTick = avatarTick,
-                            displayName = profile.username
+                            displayName = profile.displayName
+                                ?: profile.username
                                 ?: (authState as? AuthState.SignedIn)?.email,
                             size = 88,
                         )
+                        profile.displayName?.takeIf { it.isNotBlank() }?.let { name ->
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                name,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
                         Spacer(Modifier.height(10.dp))
                         OutlinedButton(
                             enabled = !avatarBusy,
@@ -284,6 +301,16 @@ fun ProfileScreen(
                                     )
                                     Spacer(Modifier.height(10.dp))
                                 }
+                                // A Google round-trip that ended badly
+                                // (cancelled, rejected, offline) reports
+                                // here — localised, never raw text.
+                                authNotice?.let { kind ->
+                                    Text(
+                                        stringResource(cloudErrorRes(kind)),
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                    Spacer(Modifier.height(10.dp))
+                                }
                                 var email by remember { mutableStateOf("") }
                                 var password by remember { mutableStateOf("") }
                                 var authBusy by remember { mutableStateOf(false) }
@@ -311,6 +338,7 @@ fun ProfileScreen(
                                 Spacer(Modifier.height(12.dp))
                                 fun attempt(signUp: Boolean) {
                                     val mail = email.trim()
+                                    container.cloudSync.clearAuthNotice()
                                     when {
                                         !mail.contains("@") || mail.length < 5 -> {
                                             authError = context.getString(R.string.profile_err_invalid_email)
@@ -353,6 +381,60 @@ fun ProfileScreen(
                                     OutlinedButton(enabled = !authBusy, onClick = { attempt(signUp = true) }) {
                                         Text(stringResource(R.string.profile_sign_up))
                                     }
+                                }
+                                // ---- Google sign-in (v1.4.1): PKCE in a
+                                // Custom Tab; the deep link returns to
+                                // MainActivity and AppRoot completes it.
+                                var googleWaiting by remember { mutableStateOf(false) }
+                                LaunchedEffect(authState) {
+                                    if (authState is AuthState.SignedIn) googleWaiting = false
+                                }
+                                LaunchedEffect(authNotice) {
+                                    if (authNotice != null) googleWaiting = false
+                                }
+                                Spacer(Modifier.height(14.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    HorizontalDivider(Modifier.weight(1f))
+                                    Text(
+                                        stringResource(R.string.profile_or),
+                                        modifier = Modifier.padding(horizontal = 10.dp),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    HorizontalDivider(Modifier.weight(1f))
+                                }
+                                Spacer(Modifier.height(12.dp))
+                                OutlinedButton(
+                                    enabled = !authBusy,
+                                    onClick = {
+                                        authError = null
+                                        container.cloudSync.clearAuthNotice()
+                                        val url = container.cloudSync.beginGoogleSignIn()
+                                        if (launchGoogleSignIn(context, url)) {
+                                            googleWaiting = true
+                                        } else {
+                                            container.cloudSync.cancelGoogleSignIn()
+                                            authError = context.getString(R.string.profile_err_generic)
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Icon(
+                                        painterResource(R.drawable.ic_google_g),
+                                        contentDescription = null,
+                                        tint = Color.Unspecified,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(stringResource(R.string.profile_google_continue))
+                                }
+                                if (googleWaiting) {
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(
+                                        stringResource(R.string.profile_google_waiting),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                 }
                                 Spacer(Modifier.height(10.dp))
                                 Text(
@@ -597,12 +679,31 @@ private fun cloudErrorRes(kind: CloudErrorKind): Int = when (kind) {
     CloudErrorKind.NETWORK -> R.string.profile_err_network
     CloudErrorKind.USERNAME_TAKEN -> R.string.profile_username_taken
     CloudErrorKind.SESSION_EXPIRED -> R.string.profile_err_session
+    CloudErrorKind.AUTH_CANCELLED -> R.string.profile_err_auth_cancelled
     CloudErrorKind.REJECTED, CloudErrorKind.UNKNOWN -> R.string.profile_err_generic
 }
 
 /** Localized, human message for a cloud failure kind — never raw text. */
 @Composable
 private fun cloudErrorText(kind: CloudErrorKind): String = stringResource(cloudErrorRes(kind))
+
+/** Opens the OAuth authorize page in a Custom Tab; falls back to the
+ *  default browser when no Custom-Tabs provider can take it, and
+ *  reports false when nothing can open the page at all. Contained:
+ *  a failed launch is a message in the UI, never a crash. */
+private fun launchGoogleSignIn(context: Context, url: String): Boolean {
+    val uri = Uri.parse(url)
+    val customTab = runCatching {
+        CustomTabsIntent.Builder().build().launchUrl(context, uri)
+    }
+    if (customTab.isSuccess) return true
+    return runCatching {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        true
+    }.getOrDefault(false)
+}
 
 /** Center-crop to a square, cap at 512px, JPEG-encode — the avatar
  *  pipeline for both the local file and the Storage upload. */

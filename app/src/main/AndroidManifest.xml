@@ -20,10 +20,23 @@
             android:name=".ui.MainActivity"
             android:configChanges="orientation|screenSize|keyboardHidden|locale|layoutDirection"
             android:exported="true"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Google sign-in return (v1.4.1): Supabase OAuth redirects
+                 to this app-owned scheme after the browser round-trip.
+                 singleTop above routes it to onNewIntent when the app
+                 is already running. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="com.ahmed.mangatower"
+                    android:host="auth-callback" />
             </intent-filter>
         </activity>
     </application>

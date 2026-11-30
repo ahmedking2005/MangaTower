@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.fragment.app.FragmentActivity
 import com.ahmed.mangatower.MangaTowerApp
+import com.ahmed.mangatower.cloud.GoogleAuth
 import com.ahmed.mangatower.data.SettingsStore
 import java.io.File
 import java.util.Locale
@@ -42,6 +43,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         handleWorkIntent(intent)
+        handleAuthRedirect(intent)
         setContent { AppRoot(container) }
     }
 
@@ -49,6 +51,18 @@ class MainActivity : FragmentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleWorkIntent(intent)
+        handleAuthRedirect(intent)
+    }
+
+    /** Google sign-in return (v1.4.1): the browser lands on
+     *  com.ahmed.mangatower://auth-callback — hand the full URI to
+     *  AppRoot, which completes the PKCE exchange. Anything else with
+     *  a data URI is ignored. */
+    private fun handleAuthRedirect(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (GoogleAuth.isAuthRedirect(data.toString())) {
+            container.pendingAuthRedirect.value = data.toString()
+        }
     }
 
     /** New-chapter notification tap → open that work's page. */
