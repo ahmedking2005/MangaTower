@@ -1,5 +1,6 @@
 package com.ahmed.mangatower.library
 
+import com.ahmed.mangatower.model.MangaStatus
 import com.ahmed.mangatower.search.TitleNormalizer
 import com.ahmed.mangatower.settings.OrientationPolicy
 import com.ahmed.mangatower.settings.ReadingMode
@@ -70,6 +71,15 @@ data class LibraryEntry(
     /** Auto-download new chapters for this work when an update check finds
      *  them (research batch; also enabled via a favourite list's toggle). */
     val autoDownloadNew: Boolean = false,
+    /** Description captured from the identity copy's details page (v1.3.0),
+     *  so the downloaded-work details screen can show it fully offline.
+     *  Null when no details page was ever loaded for this work. */
+    val description: String? = null,
+    /** Publication status captured with the description (v1.3.0). */
+    val status: MangaStatus? = null,
+    /** Translation language code of the identity copy's source (v1.3.0),
+     *  e.g. "ar"; null = unknown. */
+    val language: String? = null,
 ) {
     val preferredBinding: SourceBinding?
         get() = bindings.firstOrNull { it.isPreferred } ?: bindings.firstOrNull()

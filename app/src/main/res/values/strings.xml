@@ -362,4 +362,26 @@
     <string name="source_domain_edit">Edit domain</string>
     <string name="drawer_current">Current</string>
     <string name="continue_card_title">Continue reading</string>
+    <!-- v1.3.0: downloaded-work details + cover viewer -->
+    <string name="details_description">Description</string>
+    <string name="details_downloaded_chapters">Downloaded chapters</string>
+    <string name="details_delete_all">Delete all downloads</string>
+    <string name="details_delete_all_confirm">Delete all %1$d downloaded chapters of this work?</string>
+    <string name="info_language">Translation</string>
+    <string name="info_on_device">On device</string>
+    <string name="info_chapters_of">%1$d of %2$d chapters</string>
+    <string name="info_progress">Progress</string>
+    <string name="language_arabic">Arabic</string>
+    <string name="language_english">English</string>
+    <string name="home_work_meta">%1$d chapters • %2$s</string>
+    <string name="home_next_chapter">Next: %1$s</string>
+    <string name="home_last_read">Last read: %1$s</string>
+    <string name="description_more">More</string>
+    <string name="description_less">Less</string>
+    <string name="cover_title">Cover</string>
+    <string name="cover_save">Save cover</string>
+    <string name="cover_saved">Cover saved to your gallery</string>
+    <string name="cover_save_failed">Could not save the cover</string>
+    <string name="cover_unavailable">Cover unavailable</string>
+    <string name="chapter_current">Current chapter</string>
 </resources>

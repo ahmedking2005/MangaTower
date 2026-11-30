@@ -35,6 +35,10 @@ data class SourceConfig(
     /** Alternate domains that serve the SAME catalogue (mirrors). Requests may
      *  be served by any of them; they are not separate sources. */
     val mirrorDomains: List<String> = emptyList(),
+    /** Translation language code this source publishes in (v1.3.0), e.g.
+     *  "ar" — every built-in source is an Arabic-translation site. Null =
+     *  unknown (user-added custom sources). */
+    val language: String? = "ar",
     val notes: String? = null,
 ) {
     /** Index of the domain currently in use; the registry moves it on failure. */
@@ -69,6 +73,7 @@ data class CustomSourceDef(
         name = name,
         domains = listOf(baseUrl.trimEnd('/')),
         engine = EngineType.MADARA,
+        language = null,
         notes = "user-added custom source",
     )
 
