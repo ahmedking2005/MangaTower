@@ -1,6 +1,12 @@
 package com.ahmed.mangatower.di
 
 import android.content.Context
+import com.ahmed.mangatower.cloud.CloudSyncManager
+import com.ahmed.mangatower.cloud.OkHttpSupabaseTransport
+import com.ahmed.mangatower.cloud.ProfileStore
+import com.ahmed.mangatower.cloud.SessionStore
+import com.ahmed.mangatower.cloud.SupabaseClient
+import com.ahmed.mangatower.cloud.SupabaseSecrets
 import com.ahmed.mangatower.config.RemoteSourceConfigService
 import com.ahmed.mangatower.config.SourceRegistry
 import com.ahmed.mangatower.data.BackupRepository
@@ -8,6 +14,7 @@ import com.ahmed.mangatower.data.CoverSaver
 import com.ahmed.mangatower.data.DownloadsRepository
 import com.ahmed.mangatower.data.DownloadsStore
 import com.ahmed.mangatower.data.FavouritesStore
+import com.ahmed.mangatower.data.ImportRepository
 import com.ahmed.mangatower.data.SettingsStore
 import com.ahmed.mangatower.data.SourceHealthStore
 import com.ahmed.mangatower.engine.MadaraProbe
@@ -115,6 +122,32 @@ class AppContainer(context: Context) {
         backupsDir = File(filesDir, "backups"),
     )
 
+    // --- cloud account + sync (v1.4.0, Supabase, optional) ---
+    val sessionStore = SessionStore(File(filesDir, "cloud-session.json"))
+    val profileStore = ProfileStore(
+        File(filesDir, "cloud-profile.json"),
+        File(filesDir, "avatar.jpg"),
+    )
+    val cloudSync = CloudSyncManager(
+        client = SupabaseClient(SupabaseSecrets.config, OkHttpSupabaseTransport(http.okHttp)),
+        sessionStore = sessionStore,
+        profileStore = profileStore,
+        libraryStore = libraryStore,
+        favouritesStore = favouritesStore,
+        settingsStore = settingsStore,
+        scope = scope,
+    )
+
+    /** Local CBZ/folder import (v1.4.0) into the downloads location. */
+    val importRepository = ImportRepository(
+        context = appContext,
+        downloadsRepository = downloadsRepository,
+        downloadsStore = downloadsStore,
+        libraryStore = libraryStore,
+        flushLibrary = { flushLibrary() },
+        coversDir = File(filesDir, "covers"),
+    )
+
     /** Visible log of new-chapter update checks (research batch #4). */
     val updateCheckLog = com.ahmed.mangatower.data.UpdateCheckLogStore(
         File(filesDir, "update-check-log.json"),
@@ -174,6 +207,10 @@ class AppContainer(context: Context) {
         // domain overrides or custom sources change.
         refreshRegistry(settingsStore.settings.value)
         scope.launch { settingsStore.settings.collect { refreshRegistry(it) } }
+        // Cloud sync (v1.4.0): any favourites/settings change while signed
+        // in schedules a debounced push (a no-op when signed out).
+        scope.launch { favouritesStore.state.collect { cloudSync.scheduleSync() } }
+        scope.launch { settingsStore.settings.collect { cloudSync.scheduleSync() } }
     }
 
     /** All sources in the user's priority order (Settings → إدارة المصادر);

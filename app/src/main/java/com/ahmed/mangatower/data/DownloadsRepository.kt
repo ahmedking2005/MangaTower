@@ -503,4 +503,46 @@ class DownloadsRepository(
         val stat = android.os.StatFs(Environment.getDataDirectory().path)
         stat.totalBytes
     }.getOrDefault(0L)
+
+    /** Free space actually available to the app on the device (v1.4.0 —
+     *  the storage bar states this number explicitly). */
+    fun deviceAvailableBytes(): Long = runCatching {
+        val stat = android.os.StatFs(Environment.getDataDirectory().path)
+        stat.availableBytes
+    }.getOrDefault(0L)
+
+    /**
+     * Publish a locally imported CBZ (v1.4.0 import) into the downloads
+     * location exactly like a downloaded chapter, and record it. The
+     * staged file is consumed (deleted) on success. Source id "local".
+     */
+    suspend fun publishImportedCbz(
+        settings: AppSettings,
+        workId: String,
+        workTitle: String,
+        thumbnailUrl: String?,
+        chapterUrl: String,
+        chapterName: String,
+        stagedFile: File,
+        pageCount: Int,
+    ): DownloadRecord = withContext(Dispatchers.IO) {
+        val targetName = publishedFileName(settings.storageLayout, workTitle, chapterName)
+        val uri = publish(stagedFile, settings, targetName, workTitle)
+        val record = DownloadRecord(
+            workId = workId,
+            workTitle = workTitle,
+            thumbnailUrl = thumbnailUrl,
+            sourceId = "local",
+            chapterUrl = chapterUrl,
+            chapterName = chapterName,
+            fileUri = uri.toString(),
+            fileName = targetName,
+            sizeBytes = stagedFile.length(),
+            pageCount = pageCount,
+            downloadedAtMillis = System.currentTimeMillis(),
+        )
+        stagedFile.delete()
+        store.upsert(record)
+        record
+    }
 }
