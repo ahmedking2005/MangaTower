@@ -23,8 +23,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -52,6 +56,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ahmed.mangatower.R
 import com.ahmed.mangatower.data.DownloadRecord
+import com.ahmed.mangatower.data.ImportSkip
+import com.ahmed.mangatower.data.ImportSkipReason
+import com.ahmed.mangatower.data.ImportSummary
 import com.ahmed.mangatower.di.AppContainer
 import com.ahmed.mangatower.feed.FeedEvent
 import com.ahmed.mangatower.library.LibraryEntry
@@ -407,7 +414,7 @@ private fun ManageListsDialog(
     }
 }
 
-// ---------------------------------------------------------------- Home (downloads)
+// ---------------------------------------------------------------- Downloads (was Home)
 
 @Composable
 fun HomeScreen(
@@ -417,6 +424,8 @@ fun HomeScreen(
     onOpenDownloadedWork: (String) -> Unit,
 ) {
     val downloads by container.downloadsStore.state.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
 
     val works = remember(downloads) {
         downloads.records.groupBy { it.workId }
@@ -425,9 +434,68 @@ fun HomeScreen(
     }
     val totalBytes = downloads.records.sumOf { it.sizeBytes }
     val deviceBytes = remember { container.downloadsRepository.deviceTotalBytes() }
+    val availableBytes = remember { container.downloadsRepository.deviceAvailableBytes() }
+
+    // ---- local import (v1.4.0): comic archives or a folder of chapters.
+    var importDialogOpen by remember { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
+    var importSummary by remember { mutableStateOf<ImportSummary?>(null) }
+
+    val archivePicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            uris.forEach { uri ->
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                    )
+                }
+            }
+            importing = true
+            scope.launch {
+                importSummary = runCatching {
+                    container.importRepository.importArchives(settings, uris)
+                }.getOrElse {
+                    ImportSummary(skips = uris.map { ImportSkip("", ImportSkipReason.READ_FAILED) })
+                }
+                importing = false
+            }
+        }
+    }
+    val folderPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
+            importing = true
+            scope.launch {
+                importSummary = runCatching {
+                    container.importRepository.importFolder(settings, uri)
+                }.getOrElse {
+                    ImportSummary(skips = listOf(ImportSkip("", ImportSkipReason.READ_FAILED)))
+                }
+                importing = false
+            }
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
-        TabTopBar(stringResource(R.string.tab_home), settings, onSearch, stringResource(R.string.search_hint))
+        TabTopBar(
+            stringResource(R.string.tab_home), settings, onSearch, stringResource(R.string.search_hint),
+            trailing = {
+                IconButton(onClick = { importDialogOpen = true }) {
+                    Icon(
+                        Icons.Filled.FileUpload, stringResource(R.string.import_title),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            },
+        )
         com.ahmed.mangatower.ui.components.DownloadsQueueCard(
             container = container,
             settings = settings,
@@ -435,17 +503,39 @@ fun HomeScreen(
             showControls = true,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         )
-        GlassCard(settings, modifier = Modifier.padding(horizontal = 16.dp)) {
-            Column(Modifier.padding(16.dp)) {
-                Text(
-                    stringResource(R.string.storage_usage_text, formatBytes(totalBytes), formatBytes(deviceBytes)),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Spacer(Modifier.height(8.dp))
-                LinearProgressIndicator(
-                    progress = { if (deviceBytes > 0) (totalBytes.toFloat() / deviceBytes).coerceIn(0f, 1f) else 0f },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+        // Storage bar (v1.4.0): states the FREE space explicitly; the ✕
+        // hides it permanently (persisted) until re-enabled in Settings.
+        if (!settings.storageBarHidden) {
+            GlassCard(settings, modifier = Modifier.padding(horizontal = 16.dp)) {
+                Column(Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(R.string.storage_available_text, formatBytes(availableBytes)),
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = {
+                            container.settingsStore.update { it.copy(storageBarHidden = true) }
+                        }) {
+                            Icon(
+                                Icons.Filled.Close, stringResource(R.string.storage_bar_hide),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Text(
+                        stringResource(R.string.storage_usage_text, formatBytes(totalBytes), formatBytes(deviceBytes)),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    LinearProgressIndicator(
+                        progress = { if (deviceBytes > 0) (totalBytes.toFloat() / deviceBytes).coerceIn(0f, 1f) else 0f },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -474,6 +564,134 @@ fun HomeScreen(
             }
         }
     }
+
+    if (importDialogOpen) {
+        ImportChoiceDialog(
+            onDismiss = { importDialogOpen = false },
+            onPickArchives = {
+                importDialogOpen = false
+                archivePicker.launch(arrayOf("*/*"))
+            },
+            onPickFolder = {
+                importDialogOpen = false
+                folderPicker.launch(null)
+            },
+        )
+    }
+    if (importing) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text(stringResource(R.string.import_title)) },
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator()
+                    Spacer(Modifier.width(14.dp))
+                    Text(stringResource(R.string.import_running))
+                }
+            },
+            confirmButton = {},
+        )
+    }
+    importSummary?.let { summary ->
+        AlertDialog(
+            onDismissRequest = { importSummary = null },
+            title = { Text(stringResource(R.string.import_result_title)) },
+            text = {
+                Column {
+                    Text(
+                        stringResource(
+                            R.string.import_result_counts,
+                            summary.importedWorks, summary.importedChapters,
+                        ),
+                    )
+                    if (summary.skips.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            stringResource(R.string.import_skipped_header, summary.skips.size),
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        summary.skips.take(8).forEach { skip ->
+                            Text(
+                                (skip.name.ifBlank { "—" }) + " — " + stringResource(
+                                    when (skip.reason) {
+                                        ImportSkipReason.NOT_ARCHIVE -> R.string.import_skip_not_archive
+                                        ImportSkipReason.EMPTY_ARCHIVE -> R.string.import_skip_empty
+                                        ImportSkipReason.READ_FAILED -> R.string.import_skip_failed
+                                        ImportSkipReason.DUPLICATE -> R.string.import_skip_duplicate
+                                        ImportSkipReason.FOLDER_EMPTY -> R.string.import_skip_folder_empty
+                                    },
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { importSummary = null }) { Text(stringResource(R.string.done)) }
+            },
+        )
+    }
+}
+
+/** The two-mode import chooser, mirroring Ahmed's reference dialog:
+ *  comic archives (files) or a folder whose subfolders/archives are the
+ *  chapters of one work. */
+@Composable
+private fun ImportChoiceDialog(
+    onDismiss: () -> Unit,
+    onPickArchives: () -> Unit,
+    onPickFolder: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.import_title)) },
+        text = {
+            Column {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onPickArchives)
+                        .padding(vertical = 10.dp, horizontal = 6.dp),
+                ) {
+                    Icon(Icons.Filled.Description, null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(stringResource(R.string.import_archive), fontWeight = FontWeight.SemiBold)
+                        Text(
+                            stringResource(R.string.import_archive_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onPickFolder)
+                        .padding(vertical = 10.dp, horizontal = 6.dp),
+                ) {
+                    Icon(Icons.Filled.Folder, null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(stringResource(R.string.import_folder), fontWeight = FontWeight.SemiBold)
+                        Text(
+                            stringResource(R.string.import_folder_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
 }
 
 /** Rich downloaded-work card for the Home tab (v1.3.0). All numbers come
