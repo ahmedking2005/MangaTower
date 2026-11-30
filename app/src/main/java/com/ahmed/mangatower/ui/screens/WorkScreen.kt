@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -784,7 +785,23 @@ fun WorkScreen(
                             selected = manualSource == null,
                             badge = false,
                             settings = settings,
-                            onClick = { manualSource = null },
+                            onClick = {
+                                manualSource = null
+                                // v1.4.0: choosing Auto also clears a saved
+                                // per-work pin (with an unpin tombstone so
+                                // cloud sync does not resurrect it).
+                                if (settings.perWorkSourceOverride.containsKey(target.workId)) {
+                                    container.settingsStore.update { s ->
+                                        s.copy(
+                                            perWorkSourceOverride = s.perWorkSourceOverride - target.workId,
+                                            perWorkSourcePinnedAt = s.perWorkSourcePinnedAt - target.workId,
+                                            perWorkSourceUnpinnedAt = s.perWorkSourceUnpinnedAt +
+                                                (target.workId to System.currentTimeMillis()),
+                                        )
+                                    }
+                                    container.cloudSync.scheduleSync()
+                                }
+                            },
                         )
                     }
                     items(
@@ -798,6 +815,7 @@ fun WorkScreen(
                             },
                             selected = manualSource == copy.sourceId,
                             badge = copy.needsCaptcha || copy.challengeHit,
+                            pinned = settings.perWorkSourceOverride[target.workId] == copy.sourceId,
                             settings = settings,
                             onClick = {
                                 if (copy.needsCaptcha || copy.challengeHit) {
@@ -826,17 +844,46 @@ fun WorkScreen(
                         )
                     }
                 }
-                if (manualSource != null) {
-                    TextButton(
-                        onClick = {
-                            val id = manualSource!!
-                            container.settingsStore.update { s ->
-                                s.copy(perWorkSourceOverride = s.perWorkSourceOverride + (target.workId to id))
-                            }
-                            manualSource = null
-                        },
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                    ) { Text(stringResource(R.string.work_pin_source)) }
+                // Pin / unpin (v1.4.0): pinning makes the picked copy this
+                // work's default (chapters/reading/downloads) and syncs via
+                // work_sources; unpinning returns the work to Auto.
+                val pinnedId = settings.perWorkSourceOverride[target.workId]
+                when {
+                    manualSource != null && manualSource != pinnedId -> {
+                        TextButton(
+                            onClick = {
+                                val id = manualSource!!
+                                container.settingsStore.update { s ->
+                                    s.copy(
+                                        perWorkSourceOverride = s.perWorkSourceOverride + (target.workId to id),
+                                        perWorkSourcePinnedAt = s.perWorkSourcePinnedAt +
+                                            (target.workId to System.currentTimeMillis()),
+                                        perWorkSourceUnpinnedAt = s.perWorkSourceUnpinnedAt - target.workId,
+                                    )
+                                }
+                                container.cloudSync.scheduleSync()
+                                manualSource = null
+                            },
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                        ) { Text(stringResource(R.string.work_pin_source)) }
+                    }
+                    pinnedId != null -> {
+                        TextButton(
+                            onClick = {
+                                container.settingsStore.update { s ->
+                                    s.copy(
+                                        perWorkSourceOverride = s.perWorkSourceOverride - target.workId,
+                                        perWorkSourcePinnedAt = s.perWorkSourcePinnedAt - target.workId,
+                                        perWorkSourceUnpinnedAt = s.perWorkSourceUnpinnedAt +
+                                            (target.workId to System.currentTimeMillis()),
+                                    )
+                                }
+                                container.cloudSync.scheduleSync()
+                                manualSource = null
+                            },
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                        ) { Text(stringResource(R.string.work_unpin_source)) }
+                    }
                 }
             }
             // ---- THE primary button (points 2 + B): start → morphs to continue ----
@@ -1008,6 +1055,7 @@ private fun SourceChip(
     badge: Boolean,
     settings: AppSettings,
     onClick: () -> Unit,
+    pinned: Boolean = false,
 ) {
     Box(
         modifier = Modifier
@@ -1017,6 +1065,13 @@ private fun SourceChip(
             .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (pinned) {
+                Icon(
+                    Icons.Filled.PushPin, stringResource(R.string.work_source_pinned),
+                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp),
+                )
+                Spacer(Modifier.width(5.dp))
+            }
             Text(
                 label,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
