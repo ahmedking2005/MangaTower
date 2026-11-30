@@ -18,12 +18,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Source
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -58,11 +59,14 @@ import com.ahmed.mangatower.ui.screens.FavouritesScreen
 import com.ahmed.mangatower.ui.screens.HistoryScreen
 import com.ahmed.mangatower.ui.screens.HomeScreen
 import com.ahmed.mangatower.ui.screens.LatestScreen
+import com.ahmed.mangatower.ui.screens.ProfileScreen
 import com.ahmed.mangatower.ui.screens.ReaderScreen
 import com.ahmed.mangatower.ui.screens.SearchOverlay
 import com.ahmed.mangatower.ui.screens.SettingsHubScreen
 import com.ahmed.mangatower.ui.screens.SettingsSection
 import com.ahmed.mangatower.ui.screens.SettingsSectionScreen
+import com.ahmed.mangatower.ui.screens.SourceBrowseScreen
+import com.ahmed.mangatower.ui.screens.SourcesScreen
 import com.ahmed.mangatower.ui.screens.WorkScreen
 import com.ahmed.mangatower.ui.theme.MangaTowerTheme
 import com.ahmed.mangatower.ui.theme.accentColor
@@ -71,6 +75,7 @@ import kotlinx.coroutines.launch
 
 enum class Tab(val startPage: StartPage?) {
     LATEST(StartPage.LATEST),
+    SOURCES(null),
     FAVOURITES(StartPage.FAVOURITES),
     HOME(StartPage.HOME),
     HISTORY(StartPage.HISTORY),
@@ -180,6 +185,8 @@ fun AppRoot(container: AppContainer) {
         var downloadedWorkId by remember { mutableStateOf<String?>(null) }
         var coverTarget by remember { mutableStateOf<CoverTarget?>(null) }
         var settingsSection by remember { mutableStateOf<SettingsSection?>(null) }
+        var sourceBrowseId by remember { mutableStateOf<String?>(null) }
+        var profileOpen by remember { mutableStateOf(false) }
 
         // Notification tap → open the work page it announced.
         val pendingWork by container.pendingWork.collectAsState()
@@ -193,6 +200,12 @@ fun AppRoot(container: AppContainer) {
         var refreshKey by remember { mutableStateOf(0) }
         LaunchedEffect(workTarget, readerTarget) {
             if (workTarget == null && readerTarget == null) refreshKey++
+        }
+        // Cloud sync (v1.4.0): reading sessions change progress/stats —
+        // when overlays close, schedule a debounced push (signed-in only;
+        // the manager no-ops when signed out).
+        LaunchedEffect(refreshKey) {
+            if (refreshKey > 0) container.cloudSync.scheduleSync()
         }
 
         val openWork: (WorkTarget) -> Unit = { workTarget = it }
@@ -215,6 +228,11 @@ fun AppRoot(container: AppContainer) {
                     androidx.compose.runtime.key(refreshKey) {
                     when (tab) {
                         Tab.LATEST -> LatestScreen(container, settings, onSearch = { searchOpen = true }, onOpenWork = openWork)
+                        Tab.SOURCES -> SourcesScreen(
+                            container, settings,
+                            onSearch = { searchOpen = true },
+                            onOpenSource = { sourceBrowseId = it },
+                        )
                         Tab.FAVOURITES -> FavouritesScreen(container, settings, onSearch = { searchOpen = true }, onOpenWork = openWork)
                         Tab.HOME -> HomeScreen(
                             container, settings,
@@ -225,7 +243,11 @@ fun AppRoot(container: AppContainer) {
                         Tab.SETTINGS -> {
                             val section = settingsSection
                             if (section == null) {
-                                SettingsHubScreen(settings, onOpenSection = { settingsSection = it })
+                                SettingsHubScreen(
+                                    container, settings,
+                                    onOpenSection = { settingsSection = it },
+                                    onOpenProfile = { profileOpen = true },
+                                )
                             } else {
                                 SettingsSectionScreen(
                                     container, settings, section,
@@ -254,6 +276,22 @@ fun AppRoot(container: AppContainer) {
                 container, settings,
                 onClose = { searchOpen = false },
                 onOpenWork = { searchOpen = false; openWork(it) },
+            )
+        }
+        sourceBrowseId?.let { sourceId ->
+            BackHandler(enabled = workTarget == null && captchaTarget == null) { sourceBrowseId = null }
+            SourceBrowseScreen(
+                container, settings, sourceId,
+                onBack = { sourceBrowseId = null },
+                onOpenWork = openWork,
+                onOpenCaptcha = openCaptcha,
+            )
+        }
+        if (profileOpen) {
+            BackHandler { profileOpen = false }
+            ProfileScreen(
+                container, settings,
+                onBack = { profileOpen = false },
             )
         }
         workTarget?.let { target ->
@@ -618,13 +656,16 @@ private fun UpdateDialog(
     )
 }
 
-/** Glass bottom bar — EXACTLY 5 destinations (Ahmed's spec; Material caps at 5). */
+/** Glass bottom bar — SIX destinations since v1.4.0 (Ahmed's order:
+ *  latest, sources, downloads, favourites, history, settings). The bar is
+ *  a custom Row, not Material's NavigationBar, so six items fit fine. */
 @Composable
 private fun GlassBottomBar(tab: Tab, onSelect: (Tab) -> Unit, settings: com.ahmed.mangatower.settings.AppSettings) {
     val items: List<Triple<Tab, ImageVector, String>> = listOf(
         Triple(Tab.LATEST, Icons.Filled.Update, stringResource(R.string.tab_latest)),
+        Triple(Tab.SOURCES, Icons.Filled.Source, stringResource(R.string.tab_sources)),
+        Triple(Tab.HOME, Icons.Filled.Download, stringResource(R.string.tab_home)),
         Triple(Tab.FAVOURITES, Icons.Filled.Favorite, stringResource(R.string.tab_favourites)),
-        Triple(Tab.HOME, Icons.Filled.Home, stringResource(R.string.tab_home)),
         Triple(Tab.HISTORY, Icons.Filled.History, stringResource(R.string.tab_history)),
         Triple(Tab.SETTINGS, Icons.Filled.Settings, stringResource(R.string.tab_settings)),
     )
