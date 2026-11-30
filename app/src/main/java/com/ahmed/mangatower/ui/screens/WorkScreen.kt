@@ -47,7 +47,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -75,7 +74,9 @@ import com.ahmed.mangatower.library.WorkUpdates
 import com.ahmed.mangatower.model.Chapter
 import com.ahmed.mangatower.model.Manga
 import com.ahmed.mangatower.model.MangaStatus
-import com.ahmed.mangatower.search.TitleNormalizer
+import com.ahmed.mangatower.search.CopyCandidate
+import com.ahmed.mangatower.search.WorkCopyResolver
+import com.ahmed.mangatower.search.WorkIdentityVerifier
 import com.ahmed.mangatower.settings.AppSettings
 import com.ahmed.mangatower.source.ChallengeRequiredException
 import com.ahmed.mangatower.ui.CaptchaTarget
@@ -88,19 +89,28 @@ import com.ahmed.mangatower.ui.components.GlassIconButton
 import com.ahmed.mangatower.ui.components.GlowBackground
 import com.ahmed.mangatower.ui.components.formatChapterNumber
 import com.ahmed.mangatower.ui.components.glassSurface
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
-private data class CopyState(
-    val sourceId: String,
+/** A verified copy of the work, as shown in the source selector. Only
+ *  copies that passed [WorkIdentityVerifier] ever appear here (v1.2.1). */
+private data class UiCopy(
+    val candidate: CopyCandidate,
     val sourceName: String,
-    val manga: Manga,
-    val chapterCount: Int? = null,
     val needsCaptcha: Boolean = false,
     val challengeHit: Boolean = false,
-)
+) {
+    val sourceId: String get() = candidate.manga.sourceId
+    val chapterCount: Int? get() = candidate.chapterCount
+}
+
+/** Load failure kinds — rendered from string resources only. Raw exception
+ *  text must never reach the UI (v1.2.1: a raw coroutine-cancellation
+ *  message was drawn on this screen). */
+private enum class LoadErrorKind { CHALLENGE, FAILED }
 
 /**
  * Work page. Opening it runs the deep all-source check (Ahmed's spec): every
@@ -114,6 +124,16 @@ private data class CopyState(
  * primary button that is "بدء القراءة" before any reading and morphs into
  * "أكمل • الفصل N" afterwards; a download-all card (all / unread only);
  * chapters live on their own screen behind the chapters entry row.
+ *
+ * v1.2.1 identity model (P0 fix): the copy the user OPENED is the identity
+ * anchor — title, cover, description, genres, status and author always
+ * come from it and are never replaced. The deep check runs in the
+ * background and may only upgrade the displayed CHAPTERS, and only to a
+ * copy that [WorkIdentityVerifier] proved is the same work (exact
+ * normalised-title match plus an independent second signal); the upgrade
+ * is applied in a single atomic state swap. Unverified candidates are
+ * ignored entirely. (v1.2.0 let an unrelated work from another source —
+ * different title, 168 chapters — take over this page.)
  */
 @Composable
 fun WorkScreen(
@@ -130,154 +150,277 @@ fun WorkScreen(
     val favourites by container.favouritesStore.state.collectAsState()
     val downloads by container.downloadsStore.state.collectAsState()
 
-    val copies = remember { mutableStateMapOf<String, CopyState>() }
-    var deepCheckDone by remember { mutableStateOf(false) }
-    /** null = Auto (most chapters / user pin), otherwise an explicit source id chosen here. */
+    // ---- v1.2.1 state: identity anchored to the opened copy ----
+    /** Details of the OPENED copy only — the sole source of identity data. */
+    var baseDetails by remember { mutableStateOf<Manga?>(null) }
+    /** Verified same-work copies (base first); unverified candidates never land here. */
+    var uiCopies by remember { mutableStateOf<List<UiCopy>>(emptyList()) }
+    /** The copy the resolver chose for chapters in Auto mode. */
+    var autoSourceId by remember { mutableStateOf<String?>(null) }
+    /** Sources whose deep-check search hit a verification challenge. They
+     *  contribute nothing but a shield chip that opens the captcha screen. */
+    var challengeSourceIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var checkingSources by remember { mutableStateOf(true) }
+    /** null = Auto (resolver's choice / user pin), otherwise an explicit source id chosen here. */
     var manualSource by remember { mutableStateOf<String?>(null) }
-    var details by remember { mutableStateOf<Manga?>(null) }
-    var chapters by remember { mutableStateOf<List<Chapter>>(emptyList()) }
+    var displayChapters by remember { mutableStateOf<List<Chapter>>(emptyList()) }
+    var displaySourceId by remember { mutableStateOf<String?>(null) }
     var chaptersLoading by remember { mutableStateOf(false) }
-    var chaptersError by remember { mutableStateOf<String?>(null) }
+    var loadError by remember { mutableStateOf<LoadErrorKind?>(null) }
+    var loadRetryTick by remember { mutableStateOf(0) }
     var listsDialog by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var downloadMessage by remember { mutableStateOf<String?>(null) }
 
     val isFavourite = favourites.favouritedAtByWork.containsKey(target.workId)
     val pinnedSource = settings.effectiveSourceFor(target.workId)
-    val preferredCopy = copies.values.maxWithOrNull(
-        compareBy<CopyState> { it.chapterCount ?: -1 }.thenBy { it.sourceId },
-    )
-    val selectedSourceId = manualSource ?: pinnedSource?.takeIf { copies.containsKey(it) }
-        ?: preferredCopy?.sourceId ?: target.sourceId
-    val selectedCopy = selectedSourceId?.let { copies[it] }
+
+    /** The opened copy as a seed (before its details load): the navigation
+     *  target's copy, else the stored preferred binding. */
+    val seedManga = remember(target.workId, target.sourceId, target.workUrl) {
+        val stored = container.libraryStore.work(target.workId)
+        val sid = target.sourceId ?: stored?.preferredBinding?.sourceId
+        val surl = target.workUrl ?: stored?.preferredBinding?.mangaUrl
+        if (sid != null && surl != null) {
+            Manga(
+                sourceId = sid, url = surl,
+                title = target.title, thumbnailUrl = target.thumbnailUrl,
+            )
+        } else null
+    }
 
     fun sourceName(id: String): String =
         container.registry.config.sources.firstOrNull { it.id == id }?.name ?: id
 
-    // ---- deep all-source check (runs once per work page) ----
-    LaunchedEffect(target.workId) {
-        // Seed with the copy we arrived from.
-        if (target.sourceId != null && target.workUrl != null) {
-            val src = container.sourceById(target.sourceId)
-            copies[target.sourceId] = CopyState(
-                sourceId = target.sourceId,
-                sourceName = sourceName(target.sourceId),
-                manga = Manga(
-                    sourceId = target.sourceId, url = target.workUrl,
-                    title = target.title, thumbnailUrl = target.thumbnailUrl,
-                ),
-                needsCaptcha = src?.needsCaptcha ?: false,
-            )
+    /** Sync a displayed chapter list into the library (read markers follow
+     *  chapter numbers across sources), clear the new-chapters badge, and
+     *  capture genres — from the identity (base) copy only. */
+    fun syncDisplayedChapters(fresh: List<Chapter>, identity: Manga?) {
+        val stored = container.libraryStore.chapters(target.workId)
+        val synced = ChapterSync.sync(stored, fresh)
+        container.libraryStore.setChapters(target.workId, synced.chapters)
+        container.libraryStore.work(target.workId)?.let { entry ->
+            var updated = WorkUpdates.onWorkOpened(entry, fresh.size)
+            val genres = identity?.genres.orEmpty()
+            if (genres.isNotEmpty() && updated.genres != genres) {
+                updated = updated.copy(genres = genres)
+            }
+            if (updated != entry) container.libraryStore.upsertWork(updated)
         }
-        val key = TitleNormalizer.matchKey(target.title)
-        coroutineScope {
-            container.enabledSources().map { source ->
-                async {
-                    runCatching {
-                        val hits = source.search(target.title)
-                        val match = hits.firstOrNull {
-                            val k = TitleNormalizer.matchKey(it.title)
-                            k == key || k.startsWith(key) || key.startsWith(k)
-                        } ?: hits.firstOrNull()
-                        if (match != null) {
-                            val count = runCatching { source.chapterList(match.url).size }.getOrNull()
-                            copies[source.id] = CopyState(
-                                sourceId = source.id,
-                                sourceName = sourceName(source.id),
-                                manga = match,
-                                chapterCount = count,
-                                needsCaptcha = source.needsCaptcha,
-                            )
-                        }
-                    }
-                }
-            }.awaitAll()
-        }
-        deepCheckDone = true
-        // Persist bindings so History/Favourites can reopen this work.
-        val existing = container.libraryStore.work(target.workId)
-        container.libraryStore.upsertWork(
-            LibraryEntry(
-                workId = target.workId,
-                title = target.title,
-                thumbnailUrl = target.thumbnailUrl ?: copies.values.firstOrNull()?.manga?.thumbnailUrl,
-                bindings = copies.values.map {
-                    SourceBinding(it.sourceId, it.manga.url, it.chapterCount, it.sourceId == selectedSourceId)
-                },
-                categoryIds = existing?.categoryIds ?: emptySet(),
-                addedAtMillis = existing?.addedAtMillis ?: System.currentTimeMillis(),
-                lastReadAtMillis = existing?.lastReadAtMillis,
-                readerSettings = existing?.readerSettings,
-                bookmarks = existing?.bookmarks ?: emptyList(),
-                genres = existing?.genres ?: emptyList(),
-                latestChapterCount = existing?.latestChapterCount,
-                chapterCountBaseline = existing?.chapterCountBaseline,
-            ),
-        )
         container.flushLibrary()
     }
 
-    // ---- load details + chapters for the selected copy ----
-    LaunchedEffect(selectedSourceId, selectedCopy?.manga?.url, deepCheckDone) {
-        val copy = selectedCopy ?: return@LaunchedEffect
-        val source = container.sourceById(copy.sourceId) ?: return@LaunchedEffect
-        chaptersLoading = true
-        chaptersError = null
-        try {
-            val loadedDetails = runCatching { source.mangaDetails(copy.manga.url) }.getOrDefault(copy.manga)
-            details = loadedDetails
-            val fresh = source.chapterList(copy.manga.url)
-            chapters = fresh
-            val stored = container.libraryStore.chapters(target.workId)
-            val synced = ChapterSync.sync(stored, fresh)
-            container.libraryStore.setChapters(target.workId, synced.chapters)
-            // Opening the work clears its "new chapters" badge (v1.1) and
-            // captures the genres for statistics.
-            container.libraryStore.work(target.workId)?.let { entry ->
-                var updated = WorkUpdates.onWorkOpened(entry, fresh.size)
-                if (loadedDetails.genres.isNotEmpty()) {
-                    updated = updated.copy(genres = loadedDetails.genres)
+    /** Persist source bindings (verified copies only) so History/Favourites
+     *  can reopen this work. Existing entry fields are preserved. */
+    fun persistBindings(copies: List<CopyCandidate>, preferredSourceId: String?) {
+        if (copies.isEmpty()) return
+        val bindings = copies.map {
+            SourceBinding(
+                it.manga.sourceId, it.manga.url, it.chapterCount,
+                it.manga.sourceId == preferredSourceId,
+            )
+        }
+        val existing = container.libraryStore.work(target.workId)
+        val entry = existing?.copy(
+            title = target.title,
+            thumbnailUrl = target.thumbnailUrl ?: existing.thumbnailUrl,
+            bindings = bindings,
+        ) ?: LibraryEntry(
+            workId = target.workId,
+            title = target.title,
+            thumbnailUrl = target.thumbnailUrl ?: copies.firstOrNull()?.manga?.thumbnailUrl,
+            bindings = bindings,
+            addedAtMillis = System.currentTimeMillis(),
+        )
+        container.libraryStore.upsertWork(entry)
+        container.flushLibrary()
+    }
+
+    // ---- base load + deep all-source check (v1.2.1) ----
+    LaunchedEffect(target.workId, loadRetryTick) {
+        checkingSources = true
+        loadError = null
+        challengeSourceIds = emptySet()
+        val seed = seedManga
+        val baseSourceId = seed?.sourceId
+        val baseUrl = seed?.url
+
+        var baseManga: Manga? = seed
+        var baseChapters: List<Chapter> = emptyList()
+        var baseChallenge = false
+        if (baseSourceId != null && baseUrl != null) {
+            val src = container.sourceById(baseSourceId)
+            if (src != null) {
+                chaptersLoading = true
+                try {
+                    baseManga = try {
+                        src.mangaDetails(baseUrl)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        seed!!
+                    }
+                    baseChapters = src.chapterList(baseUrl)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: ChallengeRequiredException) {
+                    loadError = LoadErrorKind.CHALLENGE
+                    baseChallenge = true
+                } catch (e: Exception) {
+                    loadError = LoadErrorKind.FAILED
+                } finally {
+                    chaptersLoading = false
                 }
-                if (updated != entry) container.libraryStore.upsertWork(updated)
             }
-            container.flushLibrary()
-            copies[copy.sourceId] = copy.copy(chapterCount = fresh.size)
+        }
+        val baseCandidate = baseManga?.let {
+            CopyCandidate(
+                manga = it,
+                chapterCount = if (baseChapters.isNotEmpty()) baseChapters.size
+                else it.knownChapterCount,
+                chapters = baseChapters,
+            )
+        }
+
+        // Atomic publish of the base state: identity + the base copy's chapters.
+        baseDetails = baseManga
+        if (baseCandidate != null && baseSourceId != null) {
+            uiCopies = listOf(
+                UiCopy(
+                    baseCandidate, sourceName(baseSourceId),
+                    needsCaptcha = container.sourceById(baseSourceId)?.needsCaptcha ?: false,
+                    challengeHit = baseChallenge,
+                ),
+            )
+            autoSourceId = baseSourceId
+            if (manualSource == null && (displaySourceId == null || displaySourceId == baseSourceId)) {
+                displayChapters = baseChapters
+                displaySourceId = baseSourceId
+                if (baseChapters.isNotEmpty()) syncDisplayedChapters(baseChapters, baseManga)
+            }
+            persistBindings(listOf(baseCandidate), displaySourceId ?: baseSourceId)
+        }
+
+        // Deep check in the background. It NEVER touches identity: hits are
+        // pre-filtered by exact title match, verified strictly by the
+        // resolver, and applied in one swap at the end.
+        if (baseCandidate != null) {
+            val anchor = baseCandidate.manga
+            class Outcome(val sourceId: String, val candidate: CopyCandidate?, val challenged: Boolean)
+            val outcomes = coroutineScope {
+                container.enabledSources()
+                    .filter { it.id != baseSourceId }
+                    .map { source ->
+                        async {
+                            try {
+                                val hits = source.search(target.title)
+                                val hit = hits.firstOrNull { h ->
+                                    WorkIdentityVerifier.titleMatches(anchor, h)
+                                } ?: return@async Outcome(source.id, null, false)
+                                val candidateChapters = runCatching { source.chapterList(hit.url) }
+                                    .getOrDefault(emptyList())
+                                Outcome(
+                                    source.id,
+                                    CopyCandidate(
+                                        manga = hit,
+                                        chapterCount = if (candidateChapters.isNotEmpty()) {
+                                            candidateChapters.size
+                                        } else hit.knownChapterCount,
+                                        chapters = candidateChapters,
+                                    ),
+                                    false,
+                                )
+                            } catch (e: ChallengeRequiredException) {
+                                Outcome(source.id, null, true)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                // A failing source is simply absent from the check.
+                                Outcome(source.id, null, false)
+                            }
+                        }
+                    }.awaitAll()
+            }
+            val resolved = WorkCopyResolver.resolve(
+                base = baseCandidate,
+                candidates = outcomes.mapNotNull { it.candidate },
+                pinnedSourceId = if (manualSource == null) pinnedSource else null,
+            )
+            // ONE atomic swap: the verified copy list. Chapter upgrades are
+            // applied by the display effect below, also as a single swap.
+            uiCopies = resolved.verifiedCopies.map { c ->
+                UiCopy(
+                    c, sourceName(c.manga.sourceId),
+                    needsCaptcha = container.sourceById(c.manga.sourceId)?.needsCaptcha ?: false,
+                    challengeHit = c.manga.sourceId == baseSourceId && baseChallenge,
+                )
+            }
+            challengeSourceIds = outcomes.filter { it.challenged }.map { it.sourceId }.toSet()
+            autoSourceId = resolved.chaptersCopy.manga.sourceId
+            persistBindings(resolved.verifiedCopies, displaySourceId)
+        }
+        checkingSources = false
+    }
+
+    // ---- displayed-chapters owner: Auto (resolver/pin) or the manual pick.
+    // Every change lands as ONE state swap — no mixed intermediate states. ----
+    LaunchedEffect(manualSource, autoSourceId, uiCopies) {
+        val wanted = manualSource ?: autoSourceId ?: return@LaunchedEffect
+        if (wanted == displaySourceId) return@LaunchedEffect
+        val copy = uiCopies.firstOrNull { it.sourceId == wanted } ?: return@LaunchedEffect
+        if (copy.candidate.chapters.isNotEmpty()) {
+            displayChapters = copy.candidate.chapters
+            displaySourceId = wanted
+            syncDisplayedChapters(displayChapters, baseDetails)
+            return@LaunchedEffect
+        }
+        val source = container.sourceById(wanted) ?: return@LaunchedEffect
+        chaptersLoading = true
+        try {
+            val fresh = source.chapterList(copy.candidate.manga.url)
+            displayChapters = fresh
+            displaySourceId = wanted
+            if (fresh.isNotEmpty()) syncDisplayedChapters(fresh, baseDetails)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: ChallengeRequiredException) {
-            chaptersError = "challenge"
-            copies[copy.sourceId] = copy.copy(challengeHit = true, needsCaptcha = true)
+            loadError = LoadErrorKind.CHALLENGE
+            uiCopies = uiCopies.map {
+                if (it.sourceId == wanted) it.copy(challengeHit = true, needsCaptcha = true) else it
+            }
         } catch (e: Exception) {
-            chaptersError = e.message ?: "error"
+            loadError = LoadErrorKind.FAILED
         } finally {
             chaptersLoading = false
         }
     }
 
-    val shownManga = details ?: selectedCopy?.manga
+    val shownManga = baseDetails ?: seedManga
     val progress = container.libraryStore.progress(target.workId)
     val storedChapters = container.libraryStore.chapters(target.workId)
     val readByUrl = storedChapters.associateBy { it.url }
 
     // Primary-button model (point B): start vs continue.
-    val firstChapter = chapters.minByOrNull { it.number ?: Float.MAX_VALUE }
-        ?: chapters.lastOrNull()
+    val firstChapter = displayChapters.minByOrNull { it.number ?: Float.MAX_VALUE }
+        ?: displayChapters.lastOrNull()
     val continueChapter = progress?.lastChapterUrl?.let { url ->
-        chapters.firstOrNull { it.url == url }
+        displayChapters.firstOrNull { it.url == url }
     }
     val hasProgress = progress != null && progress.lastChapterUrl != null && continueChapter != null
 
     fun openReader(chapter: Chapter, startPage: Int) {
-        val copy = selectedCopy ?: return
+        val sid = displaySourceId ?: return
         onOpenReader(
             ReaderTarget(
                 workId = target.workId, workTitle = target.title,
-                sourceId = copy.sourceId, chapter = chapter,
-                chapters = chapters, startPage = startPage,
+                sourceId = sid, chapter = chapter,
+                chapters = displayChapters, startPage = startPage,
             ),
         )
     }
 
     fun enqueueChapters(list: List<Chapter>) {
-        val copy = selectedCopy ?: return
+        val sid = displaySourceId ?: return
         val unlocked = list.filter { !it.locked }
         val lockedSkipped = list.size - unlocked.size
         val added = container.downloadsRepository.enqueue(
@@ -285,7 +428,7 @@ fun WorkScreen(
             workId = target.workId,
             workTitle = target.title,
             thumbnailUrl = target.thumbnailUrl,
-            sourceId = copy.sourceId,
+            sourceId = sid,
             chapters = unlocked,
         )
         downloadMessage = buildString {
@@ -411,10 +554,9 @@ fun WorkScreen(
                                 text = { Text(stringResource(R.string.work_share)) },
                                 onClick = {
                                     menuOpen = false
-                                    val copy = selectedCopy
                                     val shareText = buildString {
                                         append(target.title)
-                                        if (copy != null) append("\n").append(copy.manga.url)
+                                        shownManga?.url?.let { append("\n").append(it) }
                                     }
                                     val intent = Intent(Intent.ACTION_SEND).apply {
                                         type = "text/plain"
@@ -470,7 +612,7 @@ fun WorkScreen(
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
-                        if (!deepCheckDone) {
+                        if (checkingSources) {
                             Spacer(Modifier.height(6.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
@@ -487,13 +629,13 @@ fun WorkScreen(
             }
             // ---- status + estimated reading time ABOVE the description (point 4) ----
             val status = shownManga?.status
-            if (status != null && status != MangaStatus.UNKNOWN || chapters.isNotEmpty()) {
+            if (status != null && status != MangaStatus.UNKNOWN || displayChapters.isNotEmpty()) {
                 item {
                     val isArabic = LocalConfiguration.current.locales[0].language == "ar"
                     val knownPages = downloads.records
                         .filter { it.workId == target.workId }
                         .map { it.pageCount }
-                    val minutes = ReadingTimeEstimator.estimateMinutes(chapters.size, knownPages)
+                    val minutes = ReadingTimeEstimator.estimateMinutes(displayChapters.size, knownPages)
                     GlassCard(settings, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                             if (status != null && status != MangaStatus.UNKNOWN) {
@@ -518,7 +660,7 @@ fun WorkScreen(
                                     )
                                 }
                             }
-                            if (chapters.isNotEmpty() && minutes > 0) {
+                            if (displayChapters.isNotEmpty() && minutes > 0) {
                                 Spacer(Modifier.height(4.dp))
                                 Row {
                                     Text(
@@ -582,7 +724,7 @@ fun WorkScreen(
                     Spacer(Modifier.height(8.dp))
                 }
             }
-            // ---- source selector (Auto + one chip per copy found) ----
+            // ---- source selector (Auto + one chip per VERIFIED copy) ----
             item {
                 Text(
                     stringResource(R.string.work_source),
@@ -604,7 +746,10 @@ fun WorkScreen(
                             onClick = { manualSource = null },
                         )
                     }
-                    items(copies.values.sortedByDescending { it.chapterCount ?: -1 }, key = { it.sourceId }) { copy ->
+                    items(
+                        uiCopies.sortedByDescending { it.chapterCount ?: -1 },
+                        key = { "copy-" + it.sourceId },
+                    ) { copy ->
                         SourceChip(
                             label = buildString {
                                 append(copy.sourceName)
@@ -624,6 +769,21 @@ fun WorkScreen(
                             },
                         )
                     }
+                    // Sources that hit a verification challenge during the
+                    // check: a shield chip to verify them — they contribute
+                    // nothing else (unverified, v1.2.1).
+                    items(challengeSourceIds.sorted(), key = { "challenge-" + it }) { sid ->
+                        SourceChip(
+                            label = sourceName(sid),
+                            selected = false,
+                            badge = true,
+                            settings = settings,
+                            onClick = {
+                                val source = container.sourceById(sid)
+                                if (source != null) onOpenCaptcha(CaptchaTarget(sid, source.baseUrl))
+                            },
+                        )
+                    }
                 }
                 if (manualSource != null) {
                     TextButton(
@@ -639,7 +799,7 @@ fun WorkScreen(
                 }
             }
             // ---- THE primary button (points 2 + B): start → morphs to continue ----
-            if (selectedCopy != null && (firstChapter != null || hasProgress)) {
+            if (displaySourceId != null && (firstChapter != null || hasProgress)) {
                 item {
                     Button(
                         onClick = {
@@ -665,23 +825,23 @@ fun WorkScreen(
                 }
             }
             // ---- download-all card (point 3) ----
-            if (selectedCopy != null && chapters.isNotEmpty()) {
+            if (displaySourceId != null && displayChapters.isNotEmpty()) {
                 item {
                     GlassCard(settings, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                             Button(
-                                onClick = { enqueueChapters(chapters) },
+                                onClick = { enqueueChapters(displayChapters) },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Icon(Icons.Filled.Download, null)
                                 Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.work_download_all_count, chapters.size))
+                                Text(stringResource(R.string.work_download_all_count, displayChapters.size))
                             }
                             Spacer(Modifier.height(8.dp))
                             OutlinedButton(
                                 onClick = {
                                     enqueueChapters(
-                                        chapters.filter { readByUrl[it.url]?.read != true },
+                                        displayChapters.filter { readByUrl[it.url]?.read != true },
                                     )
                                 },
                                 modifier = Modifier.fillMaxWidth(),
@@ -711,15 +871,15 @@ fun WorkScreen(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
-                            .clickable(enabled = selectedCopy != null && chapters.isNotEmpty()) {
-                                val copy = selectedCopy ?: return@clickable
+                            .clickable(enabled = displaySourceId != null && displayChapters.isNotEmpty()) {
+                                val sid = displaySourceId ?: return@clickable
                                 onOpenChapters(
                                     ChaptersTarget(
                                         workId = target.workId,
                                         workTitle = target.title,
                                         thumbnailUrl = target.thumbnailUrl,
-                                        sourceId = copy.sourceId,
-                                        chapters = chapters,
+                                        sourceId = sid,
+                                        chapters = displayChapters,
                                     ),
                                 )
                             }
@@ -736,7 +896,7 @@ fun WorkScreen(
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                         } else {
                             Text(
-                                chapters.size.toString(),
+                                displayChapters.size.toString(),
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -749,7 +909,7 @@ fun WorkScreen(
                     }
                 }
             }
-            if (chaptersError == "challenge" && selectedCopy != null) {
+            if (loadError == LoadErrorKind.CHALLENGE && displaySourceId != null) {
                 item {
                     GlassCard(settings, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                         Column(Modifier.padding(16.dp)) {
@@ -759,21 +919,30 @@ fun WorkScreen(
                             )
                             Spacer(Modifier.height(8.dp))
                             Button(onClick = {
-                                val source = container.sourceById(selectedCopy.sourceId)
-                                if (source != null) onOpenCaptcha(CaptchaTarget(selectedCopy.sourceId, source.baseUrl))
+                                val sid = displaySourceId!!
+                                val source = container.sourceById(sid)
+                                if (source != null) onOpenCaptcha(CaptchaTarget(sid, source.baseUrl))
                             }) { Text(stringResource(R.string.work_verify_source)) }
                         }
                     }
                 }
-            } else if (chaptersError != null) {
+            } else if (loadError == LoadErrorKind.FAILED && displayChapters.isEmpty()) {
+                // Localised failure + retry only — never raw exception text.
                 item {
-                    Text(
-                        chaptersError!!,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-                    )
+                    GlassCard(settings, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text(
+                                stringResource(R.string.error_load_failed),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Button(onClick = { loadRetryTick++ }) {
+                                Text(stringResource(R.string.retry))
+                            }
+                        }
+                    }
                 }
-            } else if (!chaptersLoading && chapters.isEmpty() && deepCheckDone) {
+            } else if (!chaptersLoading && displayChapters.isEmpty() && !checkingSources) {
                 item {
                     Text(
                         stringResource(R.string.work_no_chapters),
