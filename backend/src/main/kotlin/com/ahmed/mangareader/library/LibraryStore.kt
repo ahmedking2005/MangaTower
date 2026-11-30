@@ -16,6 +16,16 @@ data class WorkProgress(
     val lastReadAtMillis: Long = 0,
 )
 
+/** Accumulated reading activity for one work (v1.1 إحصائيات القراءة). */
+@Serializable
+data class WorkReadingStats(
+    val workId: String,
+    val chaptersFinished: Int = 0,
+    val pagesRead: Int = 0,
+    val readingSeconds: Long = 0,
+    val lastReadAtMillis: Long = 0,
+)
+
 /**
  * The library data layer: works, their chapters, progress, favourites with
  * user-named lists, and reading history.
@@ -40,9 +50,17 @@ interface LibraryStore {
     /** Reading history: most recently read first. */
     fun history(): List<WorkProgress>
 
+    // Reading statistics (v1.1)
+    /** Accumulate one reading-session delta for a work. */
+    fun recordReading(workId: String, pagesDelta: Int, chaptersFinishedDelta: Int, secondsDelta: Long)
+    fun readingStats(workId: String): WorkReadingStats?
+    fun allReadingStats(): List<WorkReadingStats>
+    fun clearReadingStats()
+
     // Favourites & custom lists
     fun createCategory(name: String): FavouriteCategory
     fun renameCategory(id: String, newName: String)
+    fun setCategoryAutoDownload(id: String, enabled: Boolean)
     fun deleteCategory(id: String)
     fun categories(): List<FavouriteCategory>
     fun setWorkCategories(workId: String, categoryIds: Set<String>)
@@ -57,6 +75,7 @@ open class InMemoryLibraryStore : LibraryStore {
     protected val chaptersByWork = mutableMapOf<String, List<StoredChapter>>()
     protected val progressByWork = mutableMapOf<String, WorkProgress>()
     protected val categoriesById = LinkedHashMap<String, FavouriteCategory>()
+    protected val statsByWork = mutableMapOf<String, WorkReadingStats>()
     private var categorySeq = 0
 
     override fun upsertWork(entry: LibraryEntry) { works[entry.workId] = entry }
@@ -64,6 +83,7 @@ open class InMemoryLibraryStore : LibraryStore {
     override fun allWorks() = works.values.toList()
     override fun removeWork(workId: String) {
         works.remove(workId); chaptersByWork.remove(workId); progressByWork.remove(workId)
+        statsByWork.remove(workId)
     }
 
     override fun setChapters(workId: String, chapters: List<StoredChapter>) { chaptersByWork[workId] = chapters }
@@ -76,6 +96,19 @@ open class InMemoryLibraryStore : LibraryStore {
     override fun progress(workId: String) = progressByWork[workId]
     override fun history() = progressByWork.values.sortedByDescending { it.lastReadAtMillis }
 
+    override fun recordReading(workId: String, pagesDelta: Int, chaptersFinishedDelta: Int, secondsDelta: Long) {
+        val old = statsByWork[workId] ?: WorkReadingStats(workId)
+        statsByWork[workId] = old.copy(
+            chaptersFinished = old.chaptersFinished + chaptersFinishedDelta.coerceAtLeast(0),
+            pagesRead = old.pagesRead + pagesDelta.coerceAtLeast(0),
+            readingSeconds = old.readingSeconds + secondsDelta.coerceAtLeast(0),
+            lastReadAtMillis = System.currentTimeMillis(),
+        )
+    }
+    override fun readingStats(workId: String) = statsByWork[workId]
+    override fun allReadingStats() = statsByWork.values.toList()
+    override fun clearReadingStats() { statsByWork.clear() }
+
     override fun createCategory(name: String): FavouriteCategory {
         val cat = FavouriteCategory("cat-${++categorySeq}", name.trim(), System.currentTimeMillis())
         require(cat.name.isNotEmpty()) { "Category name must not be blank" }
@@ -85,6 +118,10 @@ open class InMemoryLibraryStore : LibraryStore {
     override fun renameCategory(id: String, newName: String) {
         val existing = categoriesById[id] ?: throw NoSuchElementException("category $id")
         categoriesById[id] = existing.copy(name = newName.trim())
+    }
+    override fun setCategoryAutoDownload(id: String, enabled: Boolean) {
+        val existing = categoriesById[id] ?: throw NoSuchElementException("category $id")
+        categoriesById[id] = existing.copy(autoDownloadNew = enabled)
     }
     override fun deleteCategory(id: String) {
         categoriesById.remove(id)
@@ -106,14 +143,20 @@ open class InMemoryLibraryStore : LibraryStore {
         val chapters: Map<String, List<StoredChapter>>,
         val progress: List<WorkProgress>,
         val categories: List<FavouriteCategory>,
+        /** v1.1 reading statistics; defaulted so v1.0.0 snapshots still load. */
+        val readingStats: List<WorkReadingStats> = emptyList(),
     )
 
-    fun snapshot() = Snapshot(allWorks(), chaptersByWork.toMap(), progressByWork.values.toList(), categories())
+    fun snapshot() = Snapshot(
+        allWorks(), chaptersByWork.toMap(), progressByWork.values.toList(), categories(),
+        statsByWork.values.toList(),
+    )
     fun restore(s: Snapshot) {
         works.clear(); s.works.forEach { works[it.workId] = it }
         chaptersByWork.clear(); chaptersByWork.putAll(s.chapters)
         progressByWork.clear(); s.progress.forEach { progressByWork[it.workId] = it }
         categoriesById.clear(); s.categories.forEach { categoriesById[it.id] = it }
+        statsByWork.clear(); s.readingStats.forEach { statsByWork[it.workId] = it }
     }
 }
 
