@@ -56,13 +56,21 @@ sealed interface SearchEvent {
  */
 class SearchAggregator(
     private val sources: List<MangaSource>,
+    /**
+     * User's source order from Settings → إدارة المصادر (v1.1). Ahmed's
+     * most-chapters rule still decides the preferred copy; this order only
+     * breaks chapter-count TIES (a copy from an earlier-listed source wins)
+     * and, because sources are launched in list order, sets which source is
+     * most likely to be the first responder shown.
+     */
+    private val sourcePriority: List<String> = emptyList(),
     private val resolveChapterCount: suspend (MangaSource, Manga) -> Int? = { src, manga ->
         manga.knownChapterCount ?: runCatching { src.chapterList(manga.url).size }.getOrNull()
     },
 ) {
     fun search(query: String): Flow<SearchEvent> = channelFlow {
         if (sources.isEmpty()) { send(SearchEvent.Complete); return@channelFlow }
-        val merger = Merger()
+        val merger = Merger(sourcePriority)
         val pending = sources.map { it.id }.toMutableSet()
         val mutex = Mutex()
         sources.forEach { src ->
@@ -114,9 +122,14 @@ class SearchAggregator(
     }
 
     /** Merging state, kept separate so the policy is directly unit-testable. */
-    class Merger {
+    class Merger(private val sourcePriority: List<String> = emptyList()) {
         private val groups = mutableListOf<MutableList<WorkCopy>>()
         private val arrivalOrder = mutableListOf<WorkCopy>()
+
+        private fun priorityRank(sourceId: String): Int {
+            val idx = sourcePriority.indexOf(sourceId)
+            return if (idx >= 0) idx else Int.MAX_VALUE / 2
+        }
 
         fun addAll(copies: List<WorkCopy>) {
             for (copy in copies) {
@@ -131,7 +144,10 @@ class SearchAggregator(
         fun works(): List<UnifiedWork> = groups.map { group ->
             val preferred = group.maxWithOrNull(
                 compareBy<WorkCopy> { it.chapterCount ?: -1 }
-                    .thenBy { -arrivalOrder.indexOf(it) } // earlier arrival wins ties
+                    // User's source order breaks chapter-count ties (v1.1)…
+                    .thenBy { -priorityRank(it.manga.sourceId) }
+                    // …then earlier arrival wins what is still tied.
+                    .thenBy { -arrivalOrder.indexOf(it) }
             )!!
             UnifiedWork(
                 workId = com.ahmed.mangareader.library.LibraryEntry.workIdFor(preferred.manga.title),

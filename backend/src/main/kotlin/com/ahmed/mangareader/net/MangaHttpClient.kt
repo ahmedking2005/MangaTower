@@ -64,6 +64,14 @@ class InMemoryCookieJar : CookieJar {
     fun cookiesFor(url: String): List<Cookie> = loadForRequest(url.toHttpUrl())
     fun clear() = store.clear()
 
+    /** Remove every cookie stored for [host] or any of its subdomains
+     *  (v1.1 per-source "مسح الكوكيز"). */
+    fun clearHost(host: String) {
+        val target = host.lowercase()
+        store.keys.filter { it == target || it.endsWith(".$target") }
+            .forEach { store.remove(it) }
+    }
+
     /** Snapshot/restore so a [PersistentCookieJar] can survive process death. */
     fun exportAll(): Map<String, List<Cookie>> = store.mapValues { it.value.toList() }
     fun importAll(snapshot: Map<String, List<Cookie>>) {
@@ -150,6 +158,12 @@ class PersistentCookieJar(private val file: java.io.File) : CookieJar {
         override fun cookiesFor(url: String): List<Cookie> = delegate.cookiesFor(url)
         override fun clearAll() { delegate.clear(); persist() }
     }
+
+    /** Clear the stored cookies of the given hosts (and their subdomains). */
+    fun clearCookiesForHosts(hosts: Collection<String>) {
+        hosts.forEach { delegate.clearHost(it) }
+        persist()
+    }
 }
 
 /** Thin OkHttp wrapper used by all sources: UA, timeouts, challenge detection. */
@@ -211,6 +225,14 @@ class MangaHttpClient(
 
     suspend fun getDocument(url: String, referer: String? = null): Document =
         Jsoup.parse(getString(url, referer), url)
+
+    /** Lightweight status probe for the source health check (v1.1): returns
+     *  the HTTP status code without throwing on error statuses; throws only
+     *  on transport failures. */
+    suspend fun statusCode(url: String): Int =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            okHttp.newCall(Request.Builder().url(url).build()).execute().use { it.code }
+        }
 
     suspend fun getBytes(url: String, referer: String? = null): ByteArray =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

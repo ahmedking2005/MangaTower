@@ -88,7 +88,11 @@ class SwatSource(config: SourceConfig, http: MangaHttpClient) : AbstractSource(c
             ?: doc.title().substringBefore("|").substringBefore("-").trim()
         val cover = doc.selectFirst("meta[property=og:image]")?.attr("content")
         val description = doc.selectFirst("meta[name=description]")?.attr("content")?.trim()
-        return Manga(id, active, title, cover, description = description)
+        // Best-effort genres (v1.1): genre/category links on the work page.
+        val genres = doc.select(
+            "div.genres-content a, a[href*=/genre/], a[href*=/genres/], a[href*=/category/], a[href*=?genre=]",
+        ).map { it.text().trim() }.filter { it.isNotBlank() }.distinct()
+        return Manga(id, active, title, cover, description = description, genres = genres)
     }
 
     override suspend fun chapterList(mangaUrl: String): List<Chapter> {

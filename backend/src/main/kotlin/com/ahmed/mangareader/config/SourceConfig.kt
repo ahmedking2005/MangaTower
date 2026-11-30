@@ -50,3 +50,46 @@ data class SourcesConfig(
     val version: Int = 1,
     val sources: List<SourceConfig> = emptyList(),
 )
+
+/**
+ * A user-added source (v1.1, Settings → إدارة المصادر → إضافة موقع). Only
+ * sites running the generic wp-manga/Madara engine can be added; the app
+ * probes compatibility before creating one of these. Stored in the app
+ * settings so it survives restarts and participates in search / latest /
+ * toggles / reorder exactly like a built-in source.
+ */
+@Serializable
+data class CustomSourceDef(
+    val id: String,
+    val name: String,
+    val baseUrl: String,
+) {
+    fun toConfig(): SourceConfig = SourceConfig(
+        id = id,
+        name = name,
+        domains = listOf(baseUrl.trimEnd('/')),
+        engine = EngineType.MADARA,
+        notes = "user-added custom source",
+    )
+
+    companion object {
+        fun idFor(baseUrl: String): String {
+            val host = runCatching {
+                java.net.URI(baseUrl.trim()).host ?: baseUrl
+            }.getOrDefault(baseUrl).removePrefix("www.")
+            return "custom-" + host.replace(Regex("[^a-zA-Z0-9]+"), "-").trim('-').lowercase()
+        }
+
+        /** Normalise a user-pasted URL to a scheme + host root, or null. */
+        fun normalizeBaseUrl(raw: String): String? {
+            var text = raw.trim()
+            if (text.isBlank()) return null
+            if (!text.contains("://")) text = "https://$text"
+            val uri = runCatching { java.net.URI(text) }.getOrNull() ?: return null
+            val host = uri.host ?: return null
+            val scheme = if (uri.scheme.equals("http", true)) "http" else "https"
+            val port = if (uri.port > 0) ":${uri.port}" else ""
+            return "$scheme://$host$port"
+        }
+    }
+}

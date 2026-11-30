@@ -86,7 +86,11 @@ class AresSource(config: SourceConfig, http: MangaHttpClient) : AbstractSource(c
             bodyText.contains("مستمر") -> MangaStatus.ONGOING
             else -> MangaStatus.UNKNOWN
         }
-        return Manga(id, active, title, cover, description = description, status = status)
+        // Best-effort genres (v1.1): genre/category links on the work page.
+        val genres = doc.select(
+            "div.genres-content a, a[href*=/genre/], a[href*=/genres/], a[href*=/category/], a[href*=?genre=]",
+        ).map { it.text().trim() }.filter { it.isNotBlank() }.distinct()
+        return Manga(id, active, title, cover, description = description, genres = genres, status = status)
     }
 
     override suspend fun chapterList(mangaUrl: String): List<Chapter> {

@@ -61,7 +61,12 @@ class RemoteSourceConfigService(
         SourceRegistry(http, active)
 
     companion object {
-        // Placeholder location; the real URL is chosen when the app ships.
-        const val DEFAULT_REMOTE_URL = "https://example.invalid/mangareader/sources.json"
+        // Real remote config (research batch, 2026-11-30): the bundled
+        // sources.json is published in the app's own GitHub repo at
+        // config/sources.json, so a source-domain rotation is fixed by
+        // editing that one file — no APK update needed. Resolution order
+        // stays: fresh remote → local cache → bundled.
+        const val DEFAULT_REMOTE_URL =
+            "https://raw.githubusercontent.com/ahmedking2005/MangaReader/main/config/sources.json"
     }
 }

@@ -34,6 +34,27 @@ class SourceRegistry(
 
     fun applyRemoteJson(jsonText: String) = applyRemoteConfig(decode(jsonText))
 
+    /**
+     * A derived registry (v1.1 source management): per-source manual domain
+     * overrides are prepended to that source's domain list, and user-added
+     * custom sources (generic Madara configs) are appended. The base
+     * registry (and its remote-config behaviour) is left untouched.
+     */
+    fun derive(
+        domainOverrides: Map<String, String> = emptyMap(),
+        customs: List<SourceConfig> = emptyList(),
+    ): SourceRegistry {
+        val mapped = config.sources.map { sc ->
+            val override = domainOverrides[sc.id]?.trim()?.trimEnd('/')
+            if (!override.isNullOrBlank() && override != sc.domains.firstOrNull()) {
+                sc.copy(domains = (listOf(override) + sc.domains).distinct())
+            } else sc
+        }
+        val customConfigs = customs.filter { c -> mapped.none { it.id == c.id } }
+        if (mapped == config.sources && customConfigs.isEmpty()) return this
+        return SourceRegistry(http, SourcesConfig(config.version, mapped + customConfigs))
+    }
+
     fun sourceById(id: String): MangaSource? = sources.firstOrNull { it.id == id }
 
     fun enabledSources(): List<MangaSource> = sources.filter { src ->
