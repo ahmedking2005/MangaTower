@@ -2,6 +2,7 @@ package com.ahmed.mangatower.search
 
 import com.ahmed.mangatower.model.Manga
 import com.ahmed.mangatower.source.MangaSource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -53,6 +54,14 @@ sealed interface SearchEvent {
  * them in search results; otherwise a copy's count is resolved lazily through
  * [resolveChapterCount] (details/chapter-list fetch) — the aggregator accepts
  * an injected resolver so the policy is unit-testable without network.
+ *
+ * Containment contract (v1.2.2): this flow never throws because of a source.
+ * Any [Throwable] a source (or the chapter-count resolver) produces — not
+ * just [Exception] but also [Error]s such as parser stack overflows or OOM —
+ * is converted into a [SearchEvent.SourceFailed] for that source (or an
+ * unknown chapter count for that one item) and the search continues with the
+ * remaining sources. The only escape is [CancellationException], rethrown as
+ * cancellation per the project-wide rule.
  */
 class SearchAggregator(
     private val sources: List<MangaSource>,
@@ -75,13 +84,29 @@ class SearchAggregator(
         val mutex = Mutex()
         sources.forEach { src ->
             launch {
+                // Containment contract (v1.2.2): a source must NEVER be able
+                // to kill the search — or the app collecting it. Any failure
+                // of this source (Exception OR Error: parser stack overflows,
+                // OOM on a huge page, linkage errors…) degrades to a
+                // SourceFailed event plus a snapshot of whatever the other
+                // sources produced. Only CancellationException escapes, and
+                // only as cancellation (the v1.2.1 project-wide rule).
                 try {
                     val results = src.search(query)
                     val enriched = coroutineScope {
                         results.map { m ->
                             async {
-                                val count = if (m.knownChapterCount != null) m.knownChapterCount
-                                            else resolveChapterCount(src, m)
+                                // One bad item degrades to an unknown count;
+                                // it must not take the source's whole batch
+                                // (or the search) down with it.
+                                val count = try {
+                                    if (m.knownChapterCount != null) m.knownChapterCount
+                                    else resolveChapterCount(src, m)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Throwable) {
+                                    null
+                                }
                                 WorkCopy(m, count)
                             }
                         }.awaitAll()
@@ -91,12 +116,27 @@ class SearchAggregator(
                         merger.works() to (pending - src.id)
                     }
                     send(SearchEvent.Snapshot(snapshot.first, snapshot.second))
-                    mutex.withLock { pending.remove(src.id) }
-                } catch (e: Exception) {
-                    send(SearchEvent.SourceFailed(src.id, e.message ?: e.javaClass.simpleName))
-                    val snapshot = mutex.withLock { merger.works() to (pending - src.id) }
-                    send(SearchEvent.Snapshot(snapshot.first, snapshot.second))
-                    mutex.withLock { pending.remove(src.id) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    // The collector may already be gone (overlay closed while
+                    // this failure was in flight): a failed send here must
+                    // not become a second, uncaught failure.
+                    try {
+                        send(SearchEvent.SourceFailed(src.id, e.message ?: e.javaClass.simpleName))
+                        val snapshot = mutex.withLock { merger.works() to (pending - src.id) }
+                        send(SearchEvent.Snapshot(snapshot.first, snapshot.second))
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (sendFailure: Throwable) {
+                        // Nowhere left to report to — swallow; the finally
+                        // below still unblocks the completion loop.
+                    }
+                } finally {
+                    // Guaranteed bookkeeping: whatever happened above, this
+                    // source is no longer pending, so the completion loop
+                    // below always terminates.
+                    runCatching { mutex.withLock { pending.remove(src.id) } }
                 }
             }
         }
