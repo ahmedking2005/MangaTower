@@ -81,6 +81,7 @@ import com.ahmed.mangatower.settings.AppSettings
 import com.ahmed.mangatower.source.ChallengeRequiredException
 import com.ahmed.mangatower.ui.CaptchaTarget
 import com.ahmed.mangatower.ui.ChaptersTarget
+import com.ahmed.mangatower.ui.CoverTarget
 import com.ahmed.mangatower.ui.ReaderTarget
 import com.ahmed.mangatower.ui.WorkTarget
 import com.ahmed.mangatower.ui.components.DownloadsQueueCard
@@ -144,6 +145,7 @@ fun WorkScreen(
     onOpenReader: (ReaderTarget) -> Unit,
     onOpenCaptcha: (CaptchaTarget) -> Unit,
     onOpenChapters: (ChaptersTarget) -> Unit,
+    onOpenCover: (CoverTarget) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -192,21 +194,48 @@ fun WorkScreen(
     fun sourceName(id: String): String =
         container.registry.config.sources.firstOrNull { it.id == id }?.name ?: id
 
+    /** v1.3.0: persist the identity copy's details (description, status,
+     *  genres, source language) into the library entry, so the offline
+     *  downloaded-work details screen can render them later. Identity copy
+     *  ONLY — the v1.2.1 rule: no other copy's data ever lands here. */
+    fun captureDetails(identity: Manga?) {
+        if (identity == null) return
+        val entry = container.libraryStore.work(target.workId) ?: return
+        var updated = entry
+        val genres = identity.genres.filter { it.isNotBlank() }
+        if (genres.isNotEmpty() && updated.genres != genres) {
+            updated = updated.copy(genres = genres)
+        }
+        val desc = identity.description?.takeIf { it.isNotBlank() }
+        if (desc != null && updated.description != desc) {
+            updated = updated.copy(description = desc)
+        }
+        if (identity.status != MangaStatus.UNKNOWN && updated.status != identity.status) {
+            updated = updated.copy(status = identity.status)
+        }
+        val lang = container.registry.config.sources
+            .firstOrNull { it.id == identity.sourceId }?.language
+        if (lang != null && updated.language != lang) {
+            updated = updated.copy(language = lang)
+        }
+        if (updated != entry) {
+            container.libraryStore.upsertWork(updated)
+            container.flushLibrary()
+        }
+    }
+
     /** Sync a displayed chapter list into the library (read markers follow
      *  chapter numbers across sources), clear the new-chapters badge, and
-     *  capture genres — from the identity (base) copy only. */
+     *  capture details — from the identity (base) copy only. */
     fun syncDisplayedChapters(fresh: List<Chapter>, identity: Manga?) {
         val stored = container.libraryStore.chapters(target.workId)
         val synced = ChapterSync.sync(stored, fresh)
         container.libraryStore.setChapters(target.workId, synced.chapters)
         container.libraryStore.work(target.workId)?.let { entry ->
-            var updated = WorkUpdates.onWorkOpened(entry, fresh.size)
-            val genres = identity?.genres.orEmpty()
-            if (genres.isNotEmpty() && updated.genres != genres) {
-                updated = updated.copy(genres = genres)
-            }
+            val updated = WorkUpdates.onWorkOpened(entry, fresh.size)
             if (updated != entry) container.libraryStore.upsertWork(updated)
         }
+        captureDetails(identity)
         container.flushLibrary()
     }
 
@@ -299,6 +328,7 @@ fun WorkScreen(
                 if (baseChapters.isNotEmpty()) syncDisplayedChapters(baseChapters, baseManga)
             }
             persistBindings(listOf(baseCandidate), displaySourceId ?: baseSourceId)
+            captureDetails(baseManga)
         }
 
         // Deep check in the background. It NEVER touches identity: hits are
@@ -584,7 +614,18 @@ fun WorkScreen(
                     Box(
                         modifier = Modifier.size(width = 110.dp, height = 155.dp)
                             .clip(RoundedCornerShape(16.dp))
-                            .background(Color.White.copy(alpha = 0.08f)),
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .clickable(enabled = shownManga?.thumbnailUrl != null) {
+                                shownManga?.let { m ->
+                                    onOpenCover(
+                                        CoverTarget(
+                                            title = target.title,
+                                            imageUrl = m.thumbnailUrl,
+                                            referer = container.sourceById(m.sourceId)?.baseUrl,
+                                        ),
+                                    )
+                                }
+                            },
                     ) {
                         if (shownManga?.thumbnailUrl != null) {
                             AsyncImage(
