@@ -52,6 +52,8 @@ import com.ahmed.mangatower.settings.AppSettings
 import com.ahmed.mangatower.ui.WorkTarget
 import com.ahmed.mangatower.ui.components.GlassIconButton
 import com.ahmed.mangatower.ui.components.WorkCard
+import androidx.compose.ui.layout.onGloballyPositioned
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -75,8 +77,12 @@ fun SearchOverlay(
     var searching by remember { mutableStateOf(false) }
     var searched by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
-
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    // Focus is requested from the TextField's onGloballyPositioned (below),
+    // NOT from a LaunchedEffect: requestFocus() before the focusRequester
+    // modifier node is attached throws IllegalStateException ("FocusRequester
+    // is not initialized") and, uncaught in an effect, kills the app the
+    // moment the overlay opens (v1.2.1 crash on tapping the search icon).
+    var focusRequested by remember { mutableStateOf(false) }
 
     LaunchedEffect(settings.sourceEnabled, settings.preferredSourceId) {
         snapshotFlow { query }
@@ -90,15 +96,28 @@ fun SearchOverlay(
                     return@collect
                 }
                 searching = true
-                container.aggregator().search(q).collect { event ->
-                    when (event) {
-                        is SearchEvent.Snapshot -> {
-                            results.clear()
-                            results.addAll(event.works)
+                // The search path must never crash the app: the aggregator
+                // already converts per-source failures into events, and this
+                // guard contains anything else (aggregator construction
+                // included). A contained failure just ends the search —
+                // whatever results already arrived stay on screen.
+                try {
+                    container.aggregator().search(q).collect { event ->
+                        when (event) {
+                            is SearchEvent.Snapshot -> {
+                                results.clear()
+                                results.addAll(event.works)
+                            }
+                            is SearchEvent.SourceFailed -> Unit
+                            is SearchEvent.Complete -> searching = false
                         }
-                        is SearchEvent.SourceFailed -> Unit
-                        is SearchEvent.Complete -> searching = false
                     }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    // Degrade silently to the results/no-results state.
+                } finally {
+                    searching = false
                 }
             }
     }
@@ -138,7 +157,16 @@ fun SearchOverlay(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(28.dp))
-                            .focusRequester(focusRequester),
+                            .focusRequester(focusRequester)
+                            .onGloballyPositioned {
+                                // The node is laid out here, so the
+                                // FocusRequester is attached; runCatching
+                                // covers a detach racing this callback.
+                                if (!focusRequested) {
+                                    focusRequested = true
+                                    runCatching { focusRequester.requestFocus() }
+                                }
+                            },
                     )
                 }
             }
