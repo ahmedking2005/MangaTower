@@ -1,5 +1,6 @@
 package com.ahmed.mangareader.ui.screens
 
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,21 +22,25 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,6 +57,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,17 +68,25 @@ import com.ahmed.mangareader.R
 import com.ahmed.mangareader.di.AppContainer
 import com.ahmed.mangareader.library.ChapterSync
 import com.ahmed.mangareader.library.LibraryEntry
+import com.ahmed.mangareader.library.ReadingTimeEstimator
 import com.ahmed.mangareader.library.SourceBinding
+import com.ahmed.mangareader.library.WorkProgress
+import com.ahmed.mangareader.library.WorkUpdates
 import com.ahmed.mangareader.model.Chapter
 import com.ahmed.mangareader.model.Manga
+import com.ahmed.mangareader.model.MangaStatus
 import com.ahmed.mangareader.search.TitleNormalizer
 import com.ahmed.mangareader.settings.AppSettings
 import com.ahmed.mangareader.source.ChallengeRequiredException
 import com.ahmed.mangareader.ui.CaptchaTarget
+import com.ahmed.mangareader.ui.ChaptersTarget
 import com.ahmed.mangareader.ui.ReaderTarget
 import com.ahmed.mangareader.ui.WorkTarget
+import com.ahmed.mangareader.ui.components.DownloadsQueueCard
 import com.ahmed.mangareader.ui.components.GlassCard
 import com.ahmed.mangareader.ui.components.GlassIconButton
+import com.ahmed.mangareader.ui.components.GlowBackground
+import com.ahmed.mangareader.ui.components.formatChapterNumber
 import com.ahmed.mangareader.ui.components.glassSurface
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -93,6 +108,12 @@ private data class CopyState(
  * with the most chapters is preferred unless the user pinned a source
  * (globally, per work, or right here). Sources are otherwise invisible —
  * this selector is the one place they surface, as spec'd.
+ *
+ * v1.1 layout (Ahmed's points 2–5 + B): downloads progress on top; status +
+ * estimated reading time ABOVE the description; genres BELOW it; one
+ * primary button that is "بدء القراءة" before any reading and morphs into
+ * "أكمل • الفصل N" afterwards; a download-all card (all / unread only);
+ * chapters live on their own screen behind the chapters entry row.
  */
 @Composable
 fun WorkScreen(
@@ -102,8 +123,10 @@ fun WorkScreen(
     onBack: () -> Unit,
     onOpenReader: (ReaderTarget) -> Unit,
     onOpenCaptcha: (CaptchaTarget) -> Unit,
+    onOpenChapters: (ChaptersTarget) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val favourites by container.favouritesStore.state.collectAsState()
     val downloads by container.downloadsStore.state.collectAsState()
 
@@ -116,7 +139,8 @@ fun WorkScreen(
     var chaptersLoading by remember { mutableStateOf(false) }
     var chaptersError by remember { mutableStateOf<String?>(null) }
     var listsDialog by remember { mutableStateOf(false) }
-    val downloadProgress = remember { mutableStateMapOf<String, Float>() }
+    var menuOpen by remember { mutableStateOf(false) }
+    var downloadMessage by remember { mutableStateOf<String?>(null) }
 
     val isFavourite = favourites.favouritedAtByWork.containsKey(target.workId)
     val pinnedSource = settings.effectiveSourceFor(target.workId)
@@ -183,6 +207,11 @@ fun WorkScreen(
                 categoryIds = existing?.categoryIds ?: emptySet(),
                 addedAtMillis = existing?.addedAtMillis ?: System.currentTimeMillis(),
                 lastReadAtMillis = existing?.lastReadAtMillis,
+                readerSettings = existing?.readerSettings,
+                bookmarks = existing?.bookmarks ?: emptyList(),
+                genres = existing?.genres ?: emptyList(),
+                latestChapterCount = existing?.latestChapterCount,
+                chapterCountBaseline = existing?.chapterCountBaseline,
             ),
         )
         container.flushLibrary()
@@ -195,12 +224,22 @@ fun WorkScreen(
         chaptersLoading = true
         chaptersError = null
         try {
-            details = runCatching { source.mangaDetails(copy.manga.url) }.getOrDefault(copy.manga)
+            val loadedDetails = runCatching { source.mangaDetails(copy.manga.url) }.getOrDefault(copy.manga)
+            details = loadedDetails
             val fresh = source.chapterList(copy.manga.url)
             chapters = fresh
             val stored = container.libraryStore.chapters(target.workId)
             val synced = ChapterSync.sync(stored, fresh)
             container.libraryStore.setChapters(target.workId, synced.chapters)
+            // Opening the work clears its "new chapters" badge (v1.1) and
+            // captures the genres for statistics.
+            container.libraryStore.work(target.workId)?.let { entry ->
+                var updated = WorkUpdates.onWorkOpened(entry, fresh.size)
+                if (loadedDetails.genres.isNotEmpty()) {
+                    updated = updated.copy(genres = loadedDetails.genres)
+                }
+                if (updated != entry) container.libraryStore.upsertWork(updated)
+            }
             container.flushLibrary()
             copies[copy.sourceId] = copy.copy(chapterCount = fresh.size)
         } catch (e: ChallengeRequiredException) {
@@ -218,10 +257,77 @@ fun WorkScreen(
     val storedChapters = container.libraryStore.chapters(target.workId)
     val readByUrl = storedChapters.associateBy { it.url }
 
+    // Primary-button model (point B): start vs continue.
+    val firstChapter = chapters.minByOrNull { it.number ?: Float.MAX_VALUE }
+        ?: chapters.lastOrNull()
+    val continueChapter = progress?.lastChapterUrl?.let { url ->
+        chapters.firstOrNull { it.url == url }
+    }
+    val hasProgress = progress != null && progress.lastChapterUrl != null && continueChapter != null
+
+    fun openReader(chapter: Chapter, startPage: Int) {
+        val copy = selectedCopy ?: return
+        onOpenReader(
+            ReaderTarget(
+                workId = target.workId, workTitle = target.title,
+                sourceId = copy.sourceId, chapter = chapter,
+                chapters = chapters, startPage = startPage,
+            ),
+        )
+    }
+
+    fun enqueueChapters(list: List<Chapter>) {
+        val copy = selectedCopy ?: return
+        val unlocked = list.filter { !it.locked }
+        val lockedSkipped = list.size - unlocked.size
+        val added = container.downloadsRepository.enqueue(
+            settings = settings,
+            workId = target.workId,
+            workTitle = target.title,
+            thumbnailUrl = target.thumbnailUrl,
+            sourceId = copy.sourceId,
+            chapters = unlocked,
+        )
+        downloadMessage = buildString {
+            if (added > 0) append(context.getString(R.string.work_download_queued, added))
+            if (lockedSkipped > 0) {
+                if (isNotEmpty()) append(" • ")
+                append(context.getString(R.string.work_download_skipped_locked, lockedSkipped))
+            }
+            if (added == 0 && lockedSkipped == 0) {
+                append(context.getString(R.string.work_download_none_new))
+            }
+        }
+    }
+
+    fun markAll(read: Boolean) {
+        scope.launch {
+            val current = container.libraryStore.chapters(target.workId)
+            if (current.isEmpty()) return@launch
+            val updated = current.map {
+                it.copy(read = read, lastPageFraction = if (read) 1f else 0f)
+            }
+            container.libraryStore.setChapters(target.workId, updated)
+            val old = container.libraryStore.progress(target.workId)
+            container.libraryStore.recordProgress(
+                WorkProgress(
+                    workId = target.workId,
+                    lastChapterUrl = old?.lastChapterUrl,
+                    lastChapterNumber = old?.lastChapterNumber,
+                    lastPageIndex = if (read) old?.lastPageIndex ?: 0 else 0,
+                    fractionRead = ChapterSync.progressOf(updated),
+                    lastReadAtMillis = old?.lastReadAtMillis ?: System.currentTimeMillis(),
+                ),
+            )
+            container.flushLibrary()
+        }
+    }
+
+    // Standing design order: the glow-orb glass background on EVERY screen.
+    GlowBackground(settings) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding(),
     ) {
         LazyColumn(
@@ -256,12 +362,83 @@ fun WorkScreen(
                         )
                     }
                     IconButton(onClick = { listsDialog = true }) {
-                        Icon(Icons.Filled.List, stringResource(R.string.lists_add_to))
+                        Icon(Icons.Filled.List, stringResource(R.string.lists_add_to), tint = MaterialTheme.colorScheme.onSurface)
+                    }
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(Icons.Filled.MoreVert, null, tint = MaterialTheme.colorScheme.onSurface)
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.work_mark_all_read)) },
+                                onClick = { menuOpen = false; markAll(true) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.work_mark_all_unread)) },
+                                onClick = { menuOpen = false; markAll(false) },
+                            )
+                            // Research batch #6: per-work auto-download toggle
+                            // (iOS-style checkmark row — no checkboxes, per the
+                            // permanent theme's ممنوعات).
+                            val entryNow = container.libraryStore.work(target.workId)
+                            DropdownMenuItem(
+                                text = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            stringResource(R.string.work_auto_download),
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        if (entryNow?.autoDownloadNew == true) {
+                                            Icon(
+                                                Icons.Filled.Check, null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                    }
+                                },
+                                onClick = {
+                                    val entry = container.libraryStore.work(target.workId)
+                                    if (entry != null) {
+                                        container.libraryStore.upsertWork(
+                                            entry.copy(autoDownloadNew = !entry.autoDownloadNew),
+                                        )
+                                        container.flushLibrary()
+                                    }
+                                    menuOpen = false
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.work_share)) },
+                                onClick = {
+                                    menuOpen = false
+                                    val copy = selectedCopy
+                                    val shareText = buildString {
+                                        append(target.title)
+                                        if (copy != null) append("\n").append(copy.manga.url)
+                                    }
+                                    val intent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, shareText)
+                                    }
+                                    context.startActivity(Intent.createChooser(intent, null))
+                                },
+                            )
+                        }
                     }
                 }
             }
+            // ---- active downloads for this work, at the very top (point 5) ----
             item {
-                Row(modifier = Modifier.padding(horizontal = 20.dp)) {
+                DownloadsQueueCard(
+                    container = container,
+                    settings = settings,
+                    workId = target.workId,
+                    showControls = true,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+            item {
+                Row(modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
                     Box(
                         modifier = Modifier.size(width = 110.dp, height = 155.dp)
                             .clip(RoundedCornerShape(16.dp))
@@ -276,7 +453,12 @@ fun WorkScreen(
                     }
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(target.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text(
+                            target.title,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
                         shownManga?.author?.let {
                             Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -303,6 +485,58 @@ fun WorkScreen(
                     }
                 }
             }
+            // ---- status + estimated reading time ABOVE the description (point 4) ----
+            val status = shownManga?.status
+            if (status != null && status != MangaStatus.UNKNOWN || chapters.isNotEmpty()) {
+                item {
+                    val isArabic = LocalConfiguration.current.locales[0].language == "ar"
+                    val knownPages = downloads.records
+                        .filter { it.workId == target.workId }
+                        .map { it.pageCount }
+                    val minutes = ReadingTimeEstimator.estimateMinutes(chapters.size, knownPages)
+                    GlassCard(settings, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                            if (status != null && status != MangaStatus.UNKNOWN) {
+                                Row {
+                                    Text(
+                                        stringResource(R.string.work_status) + ": ",
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        stringResource(
+                                            when (status) {
+                                                MangaStatus.ONGOING -> R.string.work_status_ongoing
+                                                MangaStatus.COMPLETED -> R.string.work_status_completed
+                                                MangaStatus.HIATUS -> R.string.work_status_hiatus
+                                                MangaStatus.CANCELLED -> R.string.work_status_cancelled
+                                                MangaStatus.UNKNOWN -> R.string.work_status_unknown
+                                            },
+                                        ),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                            if (chapters.isNotEmpty() && minutes > 0) {
+                                Spacer(Modifier.height(4.dp))
+                                Row {
+                                    Text(
+                                        stringResource(R.string.work_reading_time) + ": ",
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        if (isArabic) ReadingTimeEstimator.formatArabic(minutes)
+                                        else ReadingTimeEstimator.formatEnglish(minutes),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             shownManga?.description?.takeIf { it.isNotBlank() }?.let { desc ->
                 item {
                     Text(
@@ -315,12 +549,46 @@ fun WorkScreen(
                     )
                 }
             }
+            // ---- genres BELOW the description (point 4) ----
+            val genres = shownManga?.genres?.filter { it.isNotBlank() }.orEmpty()
+            if (genres.isNotEmpty()) {
+                item {
+                    Text(
+                        stringResource(R.string.work_genres),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                    )
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(genres, key = { it }) { genre ->
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .glassSurface(settings, 16)
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Text(
+                                    genre,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
             // ---- source selector (Auto + one chip per copy found) ----
             item {
                 Text(
                     stringResource(R.string.work_source),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                 )
                 LazyRow(
@@ -370,50 +638,125 @@ fun WorkScreen(
                     ) { Text(stringResource(R.string.work_pin_source)) }
                 }
             }
-            // ---- continue reading ----
-            if (progress?.lastChapterUrl != null) {
-                val lastChapter = chapters.firstOrNull { it.url == progress.lastChapterUrl }
-                if (lastChapter != null && selectedCopy != null) {
-                    item {
-                        Button(
-                            onClick = {
-                                onOpenReader(
-                                    ReaderTarget(
-                                        workId = target.workId, workTitle = target.title,
-                                        sourceId = selectedCopy.sourceId, chapter = lastChapter,
-                                        chapters = chapters, startPage = progress.lastPageIndex,
-                                    ),
+            // ---- THE primary button (points 2 + B): start → morphs to continue ----
+            if (selectedCopy != null && (firstChapter != null || hasProgress)) {
+                item {
+                    Button(
+                        onClick = {
+                            if (hasProgress) openReader(continueChapter!!, progress?.lastPageIndex ?: 0)
+                            else if (firstChapter != null) openReader(firstChapter, 0)
+                        },
+                        enabled = if (hasProgress) true else firstChapter?.locked == false,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                    ) {
+                        Icon(Icons.Filled.PlayArrow, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            if (hasProgress) {
+                                stringResource(
+                                    R.string.work_continue_numbered,
+                                    formatChapterNumber(progress?.lastChapterNumber ?: continueChapter?.number),
                                 )
+                            } else {
+                                stringResource(R.string.work_start)
                             },
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-                        ) {
-                            Icon(Icons.Filled.PlayArrow, null)
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.work_continue, lastChapter.name))
+                        )
+                    }
+                }
+            }
+            // ---- download-all card (point 3) ----
+            if (selectedCopy != null && chapters.isNotEmpty()) {
+                item {
+                    GlassCard(settings, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                            Button(
+                                onClick = { enqueueChapters(chapters) },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(Icons.Filled.Download, null)
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.work_download_all_count, chapters.size))
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    enqueueChapters(
+                                        chapters.filter { readByUrl[it.url]?.read != true },
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(Icons.Filled.Download, null)
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.work_download_unread))
+                            }
+                            downloadMessage?.let { message ->
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }
             }
-            // ---- chapters ----
+            // ---- chapters entry → dedicated Chapters screen (point 5) ----
             item {
-                Text(
-                    stringResource(R.string.work_chapters),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                )
-            }
-            if (chaptersLoading) {
-                item {
-                    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
+                GlassCard(
+                    settings,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                            .clickable(enabled = selectedCopy != null && chapters.isNotEmpty()) {
+                                val copy = selectedCopy ?: return@clickable
+                                onOpenChapters(
+                                    ChaptersTarget(
+                                        workId = target.workId,
+                                        workTitle = target.title,
+                                        thumbnailUrl = target.thumbnailUrl,
+                                        sourceId = copy.sourceId,
+                                        chapters = chapters,
+                                    ),
+                                )
+                            }
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                    ) {
+                        Text(
+                            stringResource(R.string.work_chapters),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (chaptersLoading) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        } else {
+                            Text(
+                                chapters.size.toString(),
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
-            } else if (chaptersError == "challenge" && selectedCopy != null) {
+            }
+            if (chaptersError == "challenge" && selectedCopy != null) {
                 item {
-                    GlassCard(settings, modifier = Modifier.padding(horizontal = 16.dp)) {
+                    GlassCard(settings, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                         Column(Modifier.padding(16.dp)) {
-                            Text(stringResource(R.string.reader_challenge_msg))
+                            Text(
+                                stringResource(R.string.reader_challenge_msg),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
                             Spacer(Modifier.height(8.dp))
                             Button(onClick = {
                                 val source = container.sourceById(selectedCopy.sourceId)
@@ -427,78 +770,20 @@ fun WorkScreen(
                     Text(
                         chaptersError!!,
                         color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(horizontal = 20.dp),
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                    )
+                }
+            } else if (!chaptersLoading && chapters.isEmpty() && deepCheckDone) {
+                item {
+                    Text(
+                        stringResource(R.string.work_no_chapters),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                     )
                 }
             }
-            items(chapters, key = { it.url }) { chapter ->
-                val stored = readByUrl[chapter.url]
-                val record = downloads.records.firstOrNull {
-                    it.workId == target.workId && it.chapterUrl == chapter.url
-                }
-                val downloading = downloadProgress[chapter.url]
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = !chapter.locked && selectedCopy != null) {
-                            onOpenReader(
-                                ReaderTarget(
-                                    workId = target.workId, workTitle = target.title,
-                                    sourceId = selectedCopy!!.sourceId, chapter = chapter,
-                                    chapters = chapters,
-                                ),
-                            )
-                        }
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            chapter.name,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            color = if (stored?.read == true) MaterialTheme.colorScheme.onSurfaceVariant
-                            else MaterialTheme.colorScheme.onSurface,
-                        )
-                        if (stored != null && !stored.read && stored.lastPageFraction > 0f) {
-                            Text(
-                                "${(stored.lastPageFraction * 100).toInt()}%",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
-                    if (chapter.locked) {
-                        Icon(Icons.Filled.Lock, stringResource(R.string.work_locked), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    when {
-                        downloading != null -> CircularProgressIndicator(
-                            progress = { downloading }, modifier = Modifier.size(24.dp),
-                        )
-                        record != null -> Icon(Icons.Filled.Check, stringResource(R.string.work_downloaded), tint = MaterialTheme.colorScheme.primary)
-                        !chapter.locked && selectedCopy != null -> IconButton(onClick = {
-                            val copy = selectedCopy
-                            downloadProgress[chapter.url] = 0f
-                            scope.launch {
-                                runCatching {
-                                    container.downloadsRepository.downloadChapter(
-                                        settings = settings,
-                                        workId = target.workId,
-                                        workTitle = target.title,
-                                        thumbnailUrl = target.thumbnailUrl,
-                                        sourceId = copy.sourceId,
-                                        chapter = chapter,
-                                    ) { done, total ->
-                                        if (total > 0) downloadProgress[chapter.url] = done.toFloat() / total
-                                    }
-                                }
-                                downloadProgress.remove(chapter.url)
-                            }
-                        }) { Icon(Icons.Filled.Download, stringResource(R.string.work_download)) }
-                    }
-                }
-            }
         }
+    }
     }
 
     if (listsDialog) {
@@ -562,7 +847,7 @@ private fun AddToListDialog(container: AppContainer, workId: String, onDismiss: 
                         Checkbox(checked = selected.contains(category.id), onCheckedChange = { checked ->
                             selected = if (checked) selected + category.id else selected - category.id
                         })
-                        Text(category.name)
+                        Text(category.name, color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }
