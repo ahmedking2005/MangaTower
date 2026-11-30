@@ -13,8 +13,8 @@ android {
         applicationId = "com.ahmed.mangatower"
         minSdk = 29
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.3.1"
+        versionCode = 9
+        versionName = "1.4.0"
         // Single-arch delivery (Ahmed's rule): arm64-v8a only.
         ndk {
             abiFilters += listOf("arm64-v8a")
