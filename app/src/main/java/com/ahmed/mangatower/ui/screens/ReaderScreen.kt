@@ -311,14 +311,37 @@ fun ReaderScreen(
         currentPage = if (chapter.url == target.chapter.url) target.startPage else 0
         sessionStart = System.currentTimeMillis()
         try {
-            pages = if (target.download != null && chapter.url == target.chapter.url &&
-                activeSourceId == target.sourceId
-            ) {
-                container.downloadsRepository.extractCbzPages(target.download)
-                    .map { ReaderPage(remote = null, file = it) }
+            // v1.4.0: a downloaded copy of THIS chapter always wins — the
+            // reader checks the downloads store for every chapter, not
+            // just the one the screen was opened with. That is what makes
+            // imported works (every chapter local) and partially
+            // downloaded works read fully offline from any entry point.
+            // A record whose file vanished externally extracts to zero
+            // pages and falls through to the previous behaviour.
+            val record = container.downloadsStore.recordFor(target.workId, chapter.url)
+            val offlineFiles = if (record != null) {
+                try {
+                    container.downloadsRepository.extractCbzPages(record)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    emptyList()
+                }
             } else {
-                val source = container.sourceById(activeSourceId) ?: error("source unavailable")
-                source.pageList(chapter.url).map { ReaderPage(remote = it, file = null) }
+                emptyList()
+            }
+            pages = when {
+                offlineFiles.isNotEmpty() ->
+                    offlineFiles.map { ReaderPage(remote = null, file = it) }
+                target.download != null && chapter.url == target.chapter.url &&
+                    activeSourceId == target.sourceId -> {
+                    container.downloadsRepository.extractCbzPages(target.download)
+                        .map { ReaderPage(remote = null, file = it) }
+                }
+                else -> {
+                    val source = container.sourceById(activeSourceId) ?: error("source unavailable")
+                    source.pageList(chapter.url).map { ReaderPage(remote = it, file = null) }
+                }
             }
             if (pages.isEmpty()) error = "empty"
         } catch (e: CancellationException) {
