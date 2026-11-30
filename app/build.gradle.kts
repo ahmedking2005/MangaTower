@@ -5,16 +5,16 @@ plugins {
 }
 
 android {
-    namespace = "com.ahmed.mangareader"
+    namespace = "com.ahmed.mangatower"
     compileSdk = 37
         compileSdkMinor = 2
 
     defaultConfig {
-        applicationId = "com.ahmed.mangareader"
+        applicationId = "com.ahmed.mangatower"
         minSdk = 29
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
         // Single-arch delivery (Ahmed's rule): arm64-v8a only.
         ndk {
             abiFilters += listOf("arm64-v8a")
