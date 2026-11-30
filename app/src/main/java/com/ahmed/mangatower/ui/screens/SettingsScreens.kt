@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MenuBook
@@ -96,7 +97,7 @@ import java.util.Locale
 
 enum class SettingsSection {
     READING, VOLUME, ORIENTATION, APPEARANCE, LANGUAGE, START_PAGE, STORAGE, BACKUP, SOURCES,
-    READER_PRO, NOTIFICATIONS, STATS, APP_LOCK,
+    READER_PRO, NOTIFICATIONS, STATS, APP_LOCK, ABOUT,
 }
 
 // ------------------------------------------------------------------ hub
@@ -117,6 +118,7 @@ fun SettingsHubScreen(settings: AppSettings, onOpenSection: (SettingsSection) ->
         Triple(SettingsSection.STATS, Icons.Filled.BarChart, stringResource(R.string.settings_stats)),
         Triple(SettingsSection.APP_LOCK, Icons.Filled.Lock, stringResource(R.string.settings_lock)),
         Triple(SettingsSection.SOURCES, Icons.Filled.Source, stringResource(R.string.settings_sources)),
+        Triple(SettingsSection.ABOUT, Icons.Filled.Info, stringResource(R.string.settings_about)),
     )
     Column(Modifier.fillMaxSize()) {
         Text(
@@ -330,6 +332,55 @@ fun SettingsSectionScreen(
         SettingsSection.APP_LOCK -> AppLockSection(container, settings, onBack)
         SettingsSection.SOURCES -> SectionShell(stringResource(R.string.settings_sources), settings, onBack) {
             SourceManagementSection(container, settings, onOpenCaptcha)
+        }
+        SettingsSection.ABOUT -> AboutSection(settings, onBack)
+    }
+}
+
+// ------------------------------------------------------------------ about
+
+/** v1.3.1: About — app version plus the permanent home of the built-in
+ *  crash report (view / copy / share / delete). */
+@Composable
+private fun AboutSection(settings: AppSettings, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val (versionName, versionCode) = remember {
+        runCatching {
+            val info = context.packageManager.getPackageInfo(context.packageName, 0)
+            (info.versionName ?: "?") to info.longVersionCode.toInt()
+        }.getOrDefault("?" to 0)
+    }
+    var report by remember {
+        mutableStateOf(com.ahmed.mangatower.diagnostics.CrashRecorder.readReport(context))
+    }
+    SectionShell(stringResource(R.string.settings_about), settings, onBack) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            Text(
+                stringResource(R.string.about_version, versionName, versionCode),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(16.dp))
+            val current = report
+            if (current == null) {
+                Text(
+                    stringResource(R.string.crash_report_none),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                com.ahmed.mangatower.ui.components.CrashReportBlock(
+                    settings = settings,
+                    report = current,
+                    onDelete = {
+                        com.ahmed.mangatower.diagnostics.CrashRecorder.clear(context)
+                        report = null
+                    },
+                )
+            }
         }
     }
 }
