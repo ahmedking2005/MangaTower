@@ -534,7 +534,7 @@ private fun BackupSection(container: AppContainer, settings: AppSettings, onBack
                     context.contentResolver.openOutputStream(uri)?.use { out ->
                         out.write(container.backupRepository.exportJson().toByteArray())
                     }
-                }.onSuccess { status = "ok" }.onFailure { status = it.message }
+                }.onSuccess { status = "ok" }.onFailure { status = "failed" }
                 busy = false
             }
         }
@@ -547,7 +547,7 @@ private fun BackupSection(container: AppContainer, settings: AppSettings, onBack
                     val text = context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
                         ?: error("cannot read file")
                     container.backupRepository.importJson(text)
-                }.onSuccess { status = "ok" }.onFailure { status = it.message }
+                }.onSuccess { status = "ok" }.onFailure { status = "failed" }
                 busy = false
             }
         }
@@ -580,7 +580,10 @@ private fun BackupSection(container: AppContainer, settings: AppSettings, onBack
             }
             status?.let {
                 Spacer(Modifier.height(10.dp))
-                Text(if (it == "ok") "✓" else it, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    if (it == "ok") "✓" else stringResource(R.string.backup_failed),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             Spacer(Modifier.height(20.dp))
             // Research batch #3: user-chosen auto-backup destination.
