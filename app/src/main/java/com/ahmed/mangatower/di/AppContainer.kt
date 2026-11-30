@@ -3,6 +3,7 @@ package com.ahmed.mangatower.di
 import android.content.Context
 import com.ahmed.mangatower.cloud.CloudSyncManager
 import com.ahmed.mangatower.cloud.OkHttpSupabaseTransport
+import com.ahmed.mangatower.cloud.PendingGoogleAuthStore
 import com.ahmed.mangatower.cloud.ProfileStore
 import com.ahmed.mangatower.cloud.SessionStore
 import com.ahmed.mangatower.cloud.SupabaseClient
@@ -128,10 +129,16 @@ class AppContainer(context: Context) {
         File(filesDir, "cloud-profile.json"),
         File(filesDir, "avatar.jpg"),
     )
+    /** PKCE verifier of an in-flight Google sign-in (v1.4.1). */
+    val pendingGoogleAuth = PendingGoogleAuthStore(File(filesDir, "pending-google-auth.txt"))
+    /** A Google sign-in return URI delivered by MainActivity's deep
+     *  link; AppRoot consumes it and completes the sign-in. */
+    val pendingAuthRedirect = MutableStateFlow<String?>(null)
     val cloudSync = CloudSyncManager(
         client = SupabaseClient(SupabaseSecrets.config, OkHttpSupabaseTransport(http.okHttp)),
         sessionStore = sessionStore,
         profileStore = profileStore,
+        pendingGoogleAuth = pendingGoogleAuth,
         libraryStore = libraryStore,
         favouritesStore = favouritesStore,
         settingsStore = settingsStore,

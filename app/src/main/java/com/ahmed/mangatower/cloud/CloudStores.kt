@@ -51,6 +51,10 @@ class SessionStore(private val file: File) {
 @Serializable
 data class ProfileFile(
     val username: String? = null,
+    /** Display name (v1.4.1): prefilled from the OAuth provider's
+     *  metadata on a first Google sign-in; shown wherever a name is
+     *  displayed when set. Synced via profiles.display_name. */
+    val displayName: String? = null,
     /** Public URL of the uploaded avatar; null until the first upload. */
     val avatarUrl: String? = null,
     /** A local avatar photo exists that the cloud has not received yet. */
@@ -79,4 +83,26 @@ class ProfileStore(private val file: File, val avatarFile: File) {
     }
 
     fun hasLocalAvatar(): Boolean = avatarFile.exists() && avatarFile.length() > 0
+}
+
+/**
+ * The PKCE code verifier of an in-flight Google sign-in (v1.4.1), kept
+ * in a private file so the flow survives the browser round-trip — and
+ * even a process restart while the Custom Tab is open. Cleared as soon
+ * as the flow completes or fails; a leftover from an abandoned attempt
+ * is simply overwritten by the next one.
+ */
+class PendingGoogleAuthStore(private val file: File) {
+    fun save(verifier: String) {
+        file.parentFile?.mkdirs()
+        runCatching { file.writeText(verifier) }
+    }
+
+    fun peek(): String? = runCatching {
+        if (file.exists()) file.readText().trim().ifEmpty { null } else null
+    }.getOrNull()
+
+    fun clear() {
+        runCatching { file.delete() }
+    }
 }

@@ -40,6 +40,7 @@ class CloudSyncManager(
     private val client: SupabaseClient,
     private val sessionStore: SessionStore,
     val profileStore: ProfileStore,
+    private val pendingGoogleAuth: PendingGoogleAuthStore,
     private val libraryStore: LibraryStore,
     private val favouritesStore: com.ahmed.mangatower.data.FavouritesStore,
     private val settingsStore: SettingsStore,
@@ -56,6 +57,20 @@ class CloudSyncManager(
 
     private val _lastSyncMillis = MutableStateFlow(0L)
     val lastSyncMillis: StateFlow<Long> = _lastSyncMillis.asStateFlow()
+
+    /** One-shot, localised account notice (a failure kind the UI maps to
+     *  a string resource — never raw text). Set when a Google sign-in
+     *  round-trip ends badly; the profile screen shows and clears it. */
+    private val _authNotice = MutableStateFlow<CloudErrorKind?>(null)
+    val authNotice: StateFlow<CloudErrorKind?> = _authNotice.asStateFlow()
+
+    fun setAuthNotice(kind: CloudErrorKind?) {
+        _authNotice.value = kind
+    }
+
+    fun clearAuthNotice() {
+        _authNotice.value = null
+    }
 
     private var debounceJob: Job? = null
     private val syncing = AtomicBoolean(false)
@@ -101,6 +116,103 @@ class CloudSyncManager(
         _syncStatus.value = SyncStatus.IDLE
         if (session != null) {
             scope.launch { runCatching { client.signOut(session.accessToken) } }
+        }
+    }
+
+    // ------------------------------------------------- Google sign-in (v1.4.1)
+
+    /**
+     * Starts a Google sign-in: generates a fresh PKCE verifier, keeps it
+     * in the pending store for the browser round-trip, and returns the
+     * authorize URL the UI opens in a Custom Tab.
+     */
+    fun beginGoogleSignIn(): String {
+        val verifier = GoogleAuth.generateCodeVerifier()
+        pendingGoogleAuth.save(verifier)
+        return client.googleAuthorizeUrl(GoogleAuth.codeChallengeS256(verifier))
+    }
+
+    /** Drops a pending verifier (e.g. the browser could not be opened). */
+    fun cancelGoogleSignIn() {
+        pendingGoogleAuth.clear()
+    }
+
+    /**
+     * Completes a Google sign-in from the redirect URI the browser
+     * returned with. PKCE code exchange is the main path; tokens in the
+     * fragment (implicit) are accepted as a fallback and completed via
+     * /auth/v1/user. On success the session lands in the same store the
+     * e-mail flow uses and a full sync runs — identical downstream.
+     * Every failure is a [CloudErrorKind]; nothing throws.
+     */
+    suspend fun completeGoogleSignIn(redirectUri: String): CloudResult<Unit> {
+        val session: CloudSession = when (val parsed = GoogleAuth.parseRedirect(redirectUri)) {
+            is AuthRedirect.Code -> {
+                val verifier = pendingGoogleAuth.peek()
+                if (verifier == null) {
+                    pendingGoogleAuth.clear()
+                    return CloudResult.Err(CloudErrorKind.REJECTED)
+                }
+                when (val exchanged = client.exchangePkceCode(parsed.code, verifier)) {
+                    is CloudResult.Ok -> exchanged.value
+                    is CloudResult.Err -> {
+                        pendingGoogleAuth.clear()
+                        return exchanged
+                    }
+                }
+            }
+            is AuthRedirect.Tokens -> {
+                when (val user = client.fetchUser(parsed.accessToken)) {
+                    is CloudResult.Ok -> CloudSession(
+                        accessToken = parsed.accessToken,
+                        refreshToken = parsed.refreshToken,
+                        expiresAtMillis = System.currentTimeMillis() +
+                            parsed.expiresInSeconds * 1000L,
+                        userId = user.value.id,
+                        email = user.value.email,
+                        providerDisplayName = user.value.displayName,
+                        providerAvatarUrl = user.value.avatarUrl,
+                    )
+                    is CloudResult.Err -> {
+                        pendingGoogleAuth.clear()
+                        return user
+                    }
+                }
+            }
+            is AuthRedirect.Failure -> {
+                pendingGoogleAuth.clear()
+                return CloudResult.Err(
+                    if (parsed.cancelled) CloudErrorKind.AUTH_CANCELLED
+                    else CloudErrorKind.REJECTED,
+                )
+            }
+            AuthRedirect.Empty -> {
+                pendingGoogleAuth.clear()
+                return CloudResult.Err(CloudErrorKind.REJECTED)
+            }
+        }
+        pendingGoogleAuth.clear()
+        sessionStore.save(session)
+        _authState.value = AuthState.SignedIn(session.userId, session.email)
+        prefillFromProvider(session)
+        syncNow()
+        return CloudResult.Ok(Unit)
+    }
+
+    /** First Google sign-in: fill ONLY the still-empty local profile
+     *  fields from the provider's metadata (name → display name, picture
+     *  → avatar URL). Anything the user already set stays untouched, and
+     *  a local avatar photo always wins over the provider picture. */
+    private fun prefillFromProvider(session: CloudSession) {
+        val name = session.providerDisplayName?.trim()?.ifEmpty { null }
+        val avatar = session.providerAvatarUrl?.trim()?.ifEmpty { null }
+        if (name == null && avatar == null) return
+        val hasLocalPhoto = profileStore.hasLocalAvatar()
+        profileStore.update {
+            it.copy(
+                displayName = it.displayName ?: name,
+                avatarUrl = it.avatarUrl ?: if (hasLocalPhoto) null else avatar,
+            )
         }
     }
 
@@ -337,12 +449,20 @@ class CloudSyncManager(
             profileStore.update {
                 it.copy(
                     username = remoteProfile.username ?: it.username,
+                    displayName = remoteProfile.displayName ?: it.displayName,
                     avatarUrl = remoteProfile.avatarUrl ?: it.avatarUrl,
                 )
             }
-        } else if (localProfile.username != null || localProfile.avatarUrl != null) {
+        } else if (localProfile.username != null || localProfile.displayName != null ||
+            localProfile.avatarUrl != null
+        ) {
             val pushed = client.upsertProfile(
-                ProfileRow(id = uid, username = localProfile.username, avatarUrl = localProfile.avatarUrl, updatedAt = CloudTime.epochToIso(System.currentTimeMillis())),
+                ProfileRow(
+                    id = uid, username = localProfile.username,
+                    displayName = localProfile.displayName,
+                    avatarUrl = localProfile.avatarUrl,
+                    updatedAt = CloudTime.epochToIso(System.currentTimeMillis()),
+                ),
                 token,
             )
             if (pushed is CloudResult.Err) return false
@@ -359,6 +479,7 @@ class CloudSyncManager(
                         client.upsertProfile(
                             ProfileRow(
                                 id = uid, username = profileStore.state.value.username,
+                                displayName = profileStore.state.value.displayName,
                                 avatarUrl = uploaded.value,
                                 updatedAt = CloudTime.epochToIso(System.currentTimeMillis()),
                             ),
@@ -390,6 +511,7 @@ class CloudSyncManager(
                 client.upsertProfile(
                     ProfileRow(
                         id = session.userId, username = profileStore.state.value.username,
+                        displayName = profileStore.state.value.displayName,
                         avatarUrl = uploaded.value,
                         updatedAt = CloudTime.epochToIso(System.currentTimeMillis()),
                     ),
@@ -425,6 +547,7 @@ class CloudSyncManager(
             val pushed = client.upsertProfile(
                 ProfileRow(
                     id = session.userId, username = profileStore.state.value.username,
+                    displayName = profileStore.state.value.displayName,
                     avatarUrl = profileStore.state.value.avatarUrl,
                     updatedAt = CloudTime.epochToIso(System.currentTimeMillis()),
                 ),

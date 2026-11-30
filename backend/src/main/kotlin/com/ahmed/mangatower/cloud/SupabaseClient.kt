@@ -29,6 +29,8 @@ enum class CloudErrorKind {
     EMAIL_NOT_CONFIRMED,
     SESSION_EXPIRED,
     USERNAME_TAKEN,
+    /** The user backed out of the provider's sign-in page (v1.4.1). */
+    AUTH_CANCELLED,
     REJECTED,
     UNKNOWN,
 }
@@ -38,13 +40,26 @@ sealed interface CloudResult<out T> {
     data class Err(val kind: CloudErrorKind) : CloudResult<Nothing>
 }
 
-/** A live GoTrue session. */
+/** A live GoTrue session. The two provider fields carry the identity
+ *  hints an OAuth provider (Google, v1.4.1) sent about the user — name
+ *  and picture from `user_metadata`; they are null for e-mail sign-ins
+ *  and are only used to prefill an empty local profile once. */
 data class CloudSession(
     val accessToken: String,
     val refreshToken: String,
     val expiresAtMillis: Long,
     val userId: String,
     val email: String?,
+    val providerDisplayName: String? = null,
+    val providerAvatarUrl: String? = null,
+)
+
+/** The GoTrue user object (GET /auth/v1/user), metadata included. */
+data class CloudUser(
+    val id: String,
+    val email: String?,
+    val displayName: String?,
+    val avatarUrl: String?,
 )
 
 sealed interface SignUpOutcome {
@@ -120,6 +135,45 @@ class SupabaseClient(
         runCatching {
             call("POST", "${config.base}/auth/v1/logout", auth = accessToken, body = "{}")
         }
+    }
+
+    // ------------------------------------------------------- Google OAuth
+
+    /** The browser URL that starts a Google sign-in (PKCE, v1.4.1). */
+    fun googleAuthorizeUrl(codeChallenge: String): String =
+        GoogleAuth.buildAuthorizeUrl(config.base, GoogleAuth.REDIRECT_URI, codeChallenge)
+
+    /** Exchange the authorization code from the OAuth redirect for a
+     *  session (grant_type=pkce, with the verifier generated when the
+     *  flow started). */
+    suspend fun exchangePkceCode(authCode: String, codeVerifier: String): CloudResult<CloudSession> {
+        val resp = call(
+            "POST", "${config.base}/auth/v1/token?grant_type=pkce", auth = null,
+            body = json.encodeToString(
+                PkceRequest.serializer(),
+                PkceRequest(authCode, codeVerifier),
+            ),
+        ) ?: return CloudResult.Err(CloudErrorKind.NETWORK)
+        if (resp.code !in 200..299) return CloudResult.Err(authErrorKind(resp))
+        val session = parseSession(resp.body)
+            ?: return CloudResult.Err(CloudErrorKind.UNKNOWN)
+        return CloudResult.Ok(session)
+    }
+
+    /** The signed-in user behind an access token. Used by the implicit
+     *  fallback (fragment tokens carry no user object) and whenever the
+     *  provider metadata (name/picture) is needed. */
+    suspend fun fetchUser(accessToken: String): CloudResult<CloudUser> {
+        val resp = call("GET", "${config.base}/auth/v1/user", auth = accessToken, body = null)
+            ?: return CloudResult.Err(CloudErrorKind.NETWORK)
+        if (resp.code == 401 || resp.code == 403) {
+            return CloudResult.Err(CloudErrorKind.SESSION_EXPIRED)
+        }
+        if (resp.code !in 200..299) return CloudResult.Err(CloudErrorKind.UNKNOWN)
+        val user = runCatching {
+            parseUserObject(json.parseToJsonElement(resp.body).jsonObject)
+        }.getOrNull() ?: return CloudResult.Err(CloudErrorKind.UNKNOWN)
+        return CloudResult.Ok(user)
     }
 
     // ------------------------------------------------------------ PostgREST
@@ -275,8 +329,37 @@ class SupabaseClient(
             expiresAtMillis = System.currentTimeMillis() + expiresIn * 1000L,
             userId = userId,
             email = email,
+            providerDisplayName = user?.let { metadataName(it) },
+            providerAvatarUrl = user?.let { metadataAvatar(it) },
         )
     }.getOrNull()
+
+    /** Parse a bare GoTrue user object (the /auth/v1/user shape, also the
+     *  `user` member of a token response). */
+    private fun parseUserObject(user: JsonObject): CloudUser? {
+        val id = user["id"]?.jsonPrimitive?.contentOrNull ?: return null
+        return CloudUser(
+            id = id,
+            email = user["email"]?.jsonPrimitive?.contentOrNull,
+            displayName = metadataName(user),
+            avatarUrl = metadataAvatar(user),
+        )
+    }
+
+    /** OAuth providers (Google) put the person's name in user_metadata
+     *  as `full_name` (sometimes just `name`). */
+    private fun metadataName(user: JsonObject): String? {
+        val meta = runCatching { user["user_metadata"]?.jsonObject }.getOrNull() ?: return null
+        return meta["full_name"]?.jsonPrimitive?.contentOrNull
+            ?: meta["name"]?.jsonPrimitive?.contentOrNull
+    }
+
+    /** …and their picture as `avatar_url` (sometimes `picture`). */
+    private fun metadataAvatar(user: JsonObject): String? {
+        val meta = runCatching { user["user_metadata"]?.jsonObject }.getOrNull() ?: return null
+        return meta["avatar_url"]?.jsonPrimitive?.contentOrNull
+            ?: meta["picture"]?.jsonPrimitive?.contentOrNull
+    }
 
     /** Map a GoTrue error payload onto a UI kind. GoTrue answers with
      *  {error_code, msg} (newer) or {error, error_description} (older). */
@@ -313,6 +396,12 @@ class SupabaseClient(
     @kotlinx.serialization.Serializable
     private data class RefreshRequest(
         @kotlinx.serialization.SerialName("refresh_token") val refreshToken: String,
+    )
+
+    @kotlinx.serialization.Serializable
+    private data class PkceRequest(
+        @kotlinx.serialization.SerialName("auth_code") val authCode: String,
+        @kotlinx.serialization.SerialName("code_verifier") val codeVerifier: String,
     )
 
     /** Exposed for the sync layer's row encoding (same Json instance). */
