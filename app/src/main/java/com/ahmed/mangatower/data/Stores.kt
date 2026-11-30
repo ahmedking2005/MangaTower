@@ -70,9 +70,15 @@ class FavouritesStore(private val file: File) {
         file.writeText(json.encodeToString(FavouritesFile.serializer(), favs))
     }
 
-    suspend fun setFavourite(workId: String, favourite: Boolean) = withContext(Dispatchers.IO) {
+    suspend fun setFavourite(workId: String, favourite: Boolean) =
+        setFavouriteAt(workId, favourite, System.currentTimeMillis())
+
+    /** Like [setFavourite] but with an explicit timestamp — cloud sync
+     *  uses it so a favourite pulled from the cloud keeps the moment it
+     *  was actually favourited there (v1.4.0). */
+    suspend fun setFavouriteAt(workId: String, favourite: Boolean, atMillis: Long) = withContext(Dispatchers.IO) {
         val current = _state.value.favouritedAtByWork.toMutableMap()
-        if (favourite) current[workId] = System.currentTimeMillis() else current.remove(workId)
+        if (favourite) current[workId] = atMillis else current.remove(workId)
         val next = FavouritesFile(current)
         _state.value = next
         file.parentFile?.mkdirs()

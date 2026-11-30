@@ -134,7 +134,6 @@ fun SearchOverlay(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 GlassIconButton(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back), settings, onClose)
-                Spacer(Modifier.height(0.dp).weight(0f))
                 Box(Modifier.weight(1f).padding(start = 12.dp)) {
                     TextField(
                         value = query,
