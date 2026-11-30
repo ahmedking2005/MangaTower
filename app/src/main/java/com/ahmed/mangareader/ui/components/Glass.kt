@@ -166,6 +166,7 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
         text = text,
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface,
         modifier = modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp),
     )
 }
@@ -182,6 +183,8 @@ fun WorkCard(
     settings: AppSettings,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    /** "New chapters" badge count (v1.1); 0 hides the badge. */
+    newChapters: Int = 0,
     onClick: () -> Unit,
 ) {
     Column(
@@ -204,6 +207,31 @@ fun WorkCard(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
+            }
+            if (newChapters > 0) {
+                val accent = accentColor(
+                    settings.themeColor,
+                    settings.themeMode == com.ahmed.mangareader.settings.ThemeMode.DARK,
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .clip(CircleShape)
+                        .background(accent)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                ) {
+                    Text(
+                        text = androidx.compose.ui.res.stringResource(
+                            com.ahmed.mangareader.R.string.card_new_badge, newChapters,
+                        ),
+                        color = if (settings.themeColor == com.ahmed.mangareader.settings.ThemeColor.WHITE &&
+                            settings.themeMode == com.ahmed.mangareader.settings.ThemeMode.DARK
+                        ) Color.Black else Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
             if (progressFraction != null && progressFraction > 0f) {
                 val accent = accentColor(
@@ -238,6 +266,7 @@ fun WorkCard(
             text = title,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
@@ -271,6 +300,13 @@ fun GlassIconButton(
     ) {
         Icon(icon, contentDescription, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp))
     }
+}
+
+/** "174" for whole chapter numbers, "174.5" for fractional ones. */
+fun formatChapterNumber(number: Float?): String = when {
+    number == null -> ""
+    number % 1f == 0f -> number.toInt().toString()
+    else -> number.toString()
 }
 
 /** Top bar for tab pages: title + search icon (opens the search overlay). */

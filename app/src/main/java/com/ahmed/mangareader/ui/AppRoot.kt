@@ -21,6 +21,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.material3.Icon
@@ -63,6 +65,7 @@ import com.ahmed.mangareader.ui.screens.WorkScreen
 import com.ahmed.mangareader.ui.theme.MangaReaderTheme
 import com.ahmed.mangareader.ui.theme.accentColor
 import com.ahmed.mangareader.work.AutoBackupScheduler
+import kotlinx.coroutines.launch
 
 enum class Tab(val startPage: StartPage?) {
     LATEST(StartPage.LATEST),
@@ -90,6 +93,71 @@ fun AppRoot(container: AppContainer) {
     LaunchedEffect(settings.autoBackupInterval) {
         AutoBackupScheduler.apply(context, settings.autoBackupInterval)
     }
+    // New-chapter check schedule follows the notification settings.
+    LaunchedEffect(settings.chapterUpdatesEnabled, settings.chapterUpdateInterval) {
+        com.ahmed.mangareader.work.NewChaptersScheduler.apply(context, settings)
+    }
+
+    // ---- app lock state (v1.1): locked on cold start when enabled, and
+    // again after the configured timeout in the background. Fails open when
+    // the setting is off. ----
+    var locked by remember { mutableStateOf(settings.appLockEnabled) }
+    var backgroundedAt by remember { mutableStateOf<Long?>(null) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner, settings.appLockEnabled, settings.appLockTimeoutMinutes) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
+                    if (settings.appLockEnabled) backgroundedAt = System.currentTimeMillis()
+                }
+                androidx.lifecycle.Lifecycle.Event.ON_START -> {
+                    val since = backgroundedAt
+                    if (settings.appLockEnabled && since != null) {
+                        val elapsedMinutes = (System.currentTimeMillis() - since) / 60_000
+                        if (settings.appLockTimeoutMinutes == 0 ||
+                            elapsedMinutes >= settings.appLockTimeoutMinutes
+                        ) {
+                            locked = true
+                        }
+                    }
+                    backgroundedAt = null
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(settings.appLockEnabled) {
+        if (!settings.appLockEnabled) locked = false
+    }
+
+    // ---- in-app update checker (research batch #9): poll GitHub Releases
+    // at most once a day; a skipped version never nags again. ----
+    var updateInfo by remember {
+        mutableStateOf<com.ahmed.mangareader.update.ReleaseInfo?>(null)
+    }
+    val currentVersion = remember {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull() ?: "0"
+    }
+    LaunchedEffect(Unit) {
+        val now = System.currentTimeMillis()
+        if (now - settings.lastUpdateCheckMillis > 24 * 3_600_000L) {
+            container.settingsStore.update { it.copy(lastUpdateCheckMillis = now) }
+            runCatching {
+                val payload = container.fetchLatestReleaseJson()
+                val info = com.ahmed.mangareader.update.UpdateChecker.parseLatestRelease(payload)
+                if (info != null &&
+                    com.ahmed.mangareader.update.UpdateChecker.isNewer(info.version, currentVersion) &&
+                    info.version != settings.skippedUpdateVersion
+                ) {
+                    updateInfo = info
+                }
+            }
+        }
+    }
 
     MangaReaderTheme(settings) {
         var tab by remember {
@@ -106,7 +174,17 @@ fun AppRoot(container: AppContainer) {
         var workTarget by remember { mutableStateOf<WorkTarget?>(null) }
         var readerTarget by remember { mutableStateOf<ReaderTarget?>(null) }
         var captchaTarget by remember { mutableStateOf<CaptchaTarget?>(null) }
+        var chaptersTarget by remember { mutableStateOf<ChaptersTarget?>(null) }
         var settingsSection by remember { mutableStateOf<SettingsSection?>(null) }
+
+        // Notification tap → open the work page it announced.
+        val pendingWork by container.pendingWork.collectAsState()
+        LaunchedEffect(pendingWork) {
+            pendingWork?.let {
+                workTarget = it
+                container.pendingWork.value = null
+            }
+        }
         // Re-read library state (progress %, history) whenever an overlay closes.
         var refreshKey by remember { mutableStateOf(0) }
         LaunchedEffect(workTarget, readerTarget) {
@@ -118,6 +196,17 @@ fun AppRoot(container: AppContainer) {
 
         GlowBackground(settings) {
             Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+                // Continue-reading hero card (point B): only on the start
+                // tab, only when something has actually been read.
+                val isStartTab = Tab.entries.firstOrNull { it.startPage == settings.startPage } == tab
+                if (isStartTab && readerTarget == null && workTarget == null) {
+                    ContinueReadingCard(
+                        container = container,
+                        settings = settings,
+                        onContinue = { target -> readerTarget = target },
+                        onOpenWork = { target -> workTarget = target },
+                    )
+                }
                 Box(modifier = Modifier.weight(1f)) {
                     androidx.compose.runtime.key(refreshKey) {
                     when (tab) {
@@ -146,6 +235,7 @@ fun AppRoot(container: AppContainer) {
                                 SettingsSectionScreen(
                                     container, settings, section,
                                     onBack = { settingsSection = null },
+                                    onOpenCaptcha = openCaptcha,
                                 )
                             }
                         }
@@ -172,12 +262,23 @@ fun AppRoot(container: AppContainer) {
             )
         }
         workTarget?.let { target ->
-            BackHandler(enabled = readerTarget == null && captchaTarget == null) { workTarget = null }
+            BackHandler(
+                enabled = readerTarget == null && captchaTarget == null && chaptersTarget == null,
+            ) { workTarget = null }
             WorkScreen(
                 container, settings, target,
                 onBack = { workTarget = null },
                 onOpenReader = { readerTarget = it },
                 onOpenCaptcha = openCaptcha,
+                onOpenChapters = { chaptersTarget = it },
+            )
+        }
+        chaptersTarget?.let { target ->
+            BackHandler(enabled = readerTarget == null) { chaptersTarget = null }
+            com.ahmed.mangareader.ui.screens.ChaptersScreen(
+                container, settings, target,
+                onBack = { chaptersTarget = null },
+                onOpenReader = { readerTarget = it },
             )
         }
         captchaTarget?.let { target ->
@@ -192,7 +293,287 @@ fun AppRoot(container: AppContainer) {
                 onOpenCaptcha = openCaptcha,
             )
         }
+
+        // ---- update dialog (research batch #9 + backup-before-update #3) ----
+        updateInfo?.let { info ->
+            UpdateDialog(
+                container = container,
+                info = info,
+                currentVersion = currentVersion,
+                onDismiss = { updateInfo = null },
+                onSkip = {
+                    container.settingsStore.update { it.copy(skippedUpdateVersion = info.version) }
+                    updateInfo = null
+                },
+            )
+        }
+
+        // ---- app lock gate: covers everything until unlocked ----
+        if (locked && settings.appLockEnabled) {
+            LockScreen(settings = settings, onUnlocked = { locked = false })
+        }
     }
+}
+
+/** Biometric / device-credential gate (v1.1). Fails open: if the platform
+ *  reports nothing can authenticate, the lock lifts instead of trapping
+ *  the user outside their own app. */
+@Composable
+private fun LockScreen(
+    settings: com.ahmed.mangareader.settings.AppSettings,
+    onUnlocked: () -> Unit,
+) {
+    val context = LocalContext.current
+    val activity = context as? androidx.fragment.app.FragmentActivity
+    var attempted by remember { mutableStateOf(false) }
+
+    fun prompt() {
+        val act = activity ?: run { onUnlocked(); return }
+        val manager = androidx.biometric.BiometricManager.from(act)
+        val authenticators = androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG or
+            androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        if (manager.canAuthenticate(authenticators) !=
+            androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS
+        ) {
+            onUnlocked()
+            return
+        }
+        val promptInfo = androidx.biometric.BiometricPrompt.PromptInfo.Builder()
+            .setTitle(context.getString(R.string.lock_prompt_title))
+            .setSubtitle(context.getString(R.string.lock_prompt_subtitle))
+            .setAllowedAuthenticators(authenticators)
+            .build()
+        val biometric = androidx.biometric.BiometricPrompt(
+            act,
+            androidx.core.content.ContextCompat.getMainExecutor(act),
+            object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(
+                    result: androidx.biometric.BiometricPrompt.AuthenticationResult,
+                ) {
+                    onUnlocked()
+                }
+            },
+        )
+        runCatching { biometric.authenticate(promptInfo) }.onFailure { onUnlocked() }
+    }
+
+    LaunchedEffect(Unit) {
+        if (!attempted) {
+            attempted = true
+            prompt()
+        }
+    }
+    GlowBackground(settings) {
+    Box(
+        modifier = Modifier.fillMaxSize()
+            .statusBarsPadding(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                Icons.Filled.Lock, null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(56.dp),
+            )
+            Spacer(Modifier.height(14.dp))
+            Text(
+                stringResource(R.string.lock_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(16.dp))
+            androidx.compose.material3.Button(onClick = { prompt() }) {
+                Text(stringResource(R.string.lock_unlock))
+            }
+        }
+    }
+    }
+}
+
+/** "أكمل القراءة" hero card (point B): the last-read work, one tap straight
+ *  back into the reader at the saved page. Absent when nothing was read. */
+@Composable
+private fun ContinueReadingCard(
+    container: AppContainer,
+    settings: com.ahmed.mangareader.settings.AppSettings,
+    onContinue: (ReaderTarget) -> Unit,
+    onOpenWork: (WorkTarget) -> Unit,
+) {
+    var tick by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) { tick++ }
+    val last = remember(tick) {
+        container.libraryStore.history().firstOrNull()?.let { progress ->
+            val entry = container.libraryStore.work(progress.workId)
+            if (entry != null && progress.lastChapterUrl != null) Triple(entry, progress, tick) else null
+        }
+    } ?: return
+    val (entry, progress, _) = last
+    val binding = entry.preferredBinding
+    com.ahmed.mangareader.ui.components.GlassCard(
+        settings,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+                .clickable {
+                    // Rebuild the reader target from stored chapters; fall
+                    // back to the work page when the copy is unknown.
+                    val stored = container.libraryStore.chapters(entry.workId)
+                    val bindingNow = entry.preferredBinding
+                    if (bindingNow != null && stored.isNotEmpty()) {
+                        val chapters = stored.map {
+                            com.ahmed.mangareader.model.Chapter(
+                                url = it.url, name = it.name, number = it.number,
+                            )
+                        }
+                        val chapter = chapters.firstOrNull { it.url == progress.lastChapterUrl }
+                            ?: chapters.first()
+                        onContinue(
+                            ReaderTarget(
+                                workId = entry.workId,
+                                workTitle = entry.title,
+                                sourceId = bindingNow.sourceId,
+                                chapter = chapter,
+                                chapters = chapters,
+                                startPage = progress.lastPageIndex,
+                            ),
+                        )
+                    } else {
+                        onOpenWork(
+                            WorkTarget(
+                                workId = entry.workId,
+                                title = entry.title,
+                                thumbnailUrl = entry.thumbnailUrl,
+                                sourceId = binding?.sourceId,
+                                workUrl = binding?.mangaUrl,
+                            ),
+                        )
+                    }
+                }
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+        ) {
+            Box(
+                modifier = Modifier.size(width = 46.dp, height = 64.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color.White.copy(alpha = 0.08f)),
+            ) {
+                if (entry.thumbnailUrl != null) {
+                    coil3.compose.AsyncImage(
+                        model = entry.thumbnailUrl,
+                        contentDescription = entry.title,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+            Spacer(Modifier.size(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.continue_card_title),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    entry.title,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+                Text(
+                    stringResource(
+                        R.string.continue_card_chapter,
+                        com.ahmed.mangareader.ui.components.formatChapterNumber(progress.lastChapterNumber),
+                    ) + " • " + stringResource(
+                        R.string.progress_percent, (progress.fractionRead * 100).toInt(),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                Icons.Filled.PlayArrow, null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(30.dp),
+            )
+        }
+    }
+}
+
+/** Update-available dialog with the back-up-before-updating surface. */
+@Composable
+private fun UpdateDialog(
+    container: AppContainer,
+    info: com.ahmed.mangareader.update.ReleaseInfo,
+    currentVersion: String,
+    onDismiss: () -> Unit,
+    onSkip: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var backedUp by remember { mutableStateOf(false) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.update_available_title)) },
+        text = {
+            Column {
+                Text(
+                    stringResource(R.string.update_available_text, info.version, currentVersion),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (info.notes.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        info.notes,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 6,
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                androidx.compose.material3.OutlinedButton(
+                    enabled = !backedUp,
+                    onClick = {
+                        scope.launch {
+                            runCatching { container.backupRepository.writeAutoBackup() }
+                            backedUp = true
+                        }
+                    },
+                ) {
+                    Text(
+                        stringResource(
+                            if (backedUp) R.string.update_backup_done else R.string.update_backup_first,
+                        ),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = {
+                runCatching {
+                    context.startActivity(
+                        android.content.Intent(
+                            android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse(info.downloadUrl),
+                        ),
+                    )
+                }
+                onDismiss()
+            }) { Text(stringResource(R.string.update_download)) }
+        },
+        dismissButton = {
+            Row {
+                androidx.compose.material3.TextButton(onClick = onSkip) {
+                    Text(stringResource(R.string.update_skip))
+                }
+                androidx.compose.material3.TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.update_later))
+                }
+            }
+        },
+    )
 }
 
 /** Glass bottom bar — EXACTLY 5 destinations (Ahmed's spec; Material caps at 5). */

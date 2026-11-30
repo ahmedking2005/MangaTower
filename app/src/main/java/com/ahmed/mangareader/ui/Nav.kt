@@ -30,3 +30,14 @@ data class CaptchaTarget(
     val sourceId: String,
     val url: String,
 )
+
+/** Opening the dedicated Chapters screen of a work (v1.1, Ahmed's point 5).
+ *  [chapters] is the selected copy's chapter list in source order
+ *  (newest first), the same list the reader navigates with. */
+data class ChaptersTarget(
+    val workId: String,
+    val workTitle: String,
+    val thumbnailUrl: String?,
+    val sourceId: String,
+    val chapters: List<Chapter>,
+)
