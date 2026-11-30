@@ -41,3 +41,12 @@ data class ChaptersTarget(
     val sourceId: String,
     val chapters: List<Chapter>,
 )
+
+/** Opening the full-screen cover viewer (v1.3.0) from a work page or the
+ *  downloaded-work details screen. [referer] is the source's base URL —
+ *  some cover CDNs refuse the original-file fetch without it. */
+data class CoverTarget(
+    val title: String,
+    val imageUrl: String?,
+    val referer: String? = null,
+)

@@ -52,6 +52,8 @@ import com.ahmed.mangatower.settings.StartPage
 import com.ahmed.mangatower.ui.components.GlowBackground
 import com.ahmed.mangatower.ui.components.glassSurface
 import com.ahmed.mangatower.ui.screens.CaptchaScreen
+import com.ahmed.mangatower.ui.screens.CoverViewerScreen
+import com.ahmed.mangatower.ui.screens.DownloadedWorkScreen
 import com.ahmed.mangatower.ui.screens.FavouritesScreen
 import com.ahmed.mangatower.ui.screens.HistoryScreen
 import com.ahmed.mangatower.ui.screens.HomeScreen
@@ -175,6 +177,8 @@ fun AppRoot(container: AppContainer) {
         var readerTarget by remember { mutableStateOf<ReaderTarget?>(null) }
         var captchaTarget by remember { mutableStateOf<CaptchaTarget?>(null) }
         var chaptersTarget by remember { mutableStateOf<ChaptersTarget?>(null) }
+        var downloadedWorkId by remember { mutableStateOf<String?>(null) }
+        var coverTarget by remember { mutableStateOf<CoverTarget?>(null) }
         var settingsSection by remember { mutableStateOf<SettingsSection?>(null) }
 
         // Notification tap → open the work page it announced.
@@ -215,16 +219,7 @@ fun AppRoot(container: AppContainer) {
                         Tab.HOME -> HomeScreen(
                             container, settings,
                             onSearch = { searchOpen = true },
-                            onOpenWork = openWork,
-                            onReadDownload = { record, chapter ->
-                                readerTarget = ReaderTarget(
-                                    workId = record.workId,
-                                    workTitle = record.workTitle,
-                                    sourceId = record.sourceId,
-                                    chapter = chapter,
-                                    download = record,
-                                )
-                            },
+                            onOpenDownloadedWork = { downloadedWorkId = it },
                         )
                         Tab.HISTORY -> HistoryScreen(container, settings, onSearch = { searchOpen = true }, onOpenWork = openWork)
                         Tab.SETTINGS -> {
@@ -263,7 +258,8 @@ fun AppRoot(container: AppContainer) {
         }
         workTarget?.let { target ->
             BackHandler(
-                enabled = readerTarget == null && captchaTarget == null && chaptersTarget == null,
+                enabled = readerTarget == null && captchaTarget == null &&
+                    chaptersTarget == null && coverTarget == null,
             ) { workTarget = null }
             WorkScreen(
                 container, settings, target,
@@ -271,6 +267,26 @@ fun AppRoot(container: AppContainer) {
                 onOpenReader = { readerTarget = it },
                 onOpenCaptcha = openCaptcha,
                 onOpenChapters = { chaptersTarget = it },
+                onOpenCover = { coverTarget = it },
+            )
+        }
+        downloadedWorkId?.let { workId ->
+            BackHandler(
+                enabled = readerTarget == null && chaptersTarget == null && coverTarget == null,
+            ) { downloadedWorkId = null }
+            DownloadedWorkScreen(
+                container, settings, workId,
+                onBack = { downloadedWorkId = null },
+                onOpenReader = { readerTarget = it },
+                onOpenChapters = { chaptersTarget = it },
+                onOpenCover = { coverTarget = it },
+            )
+        }
+        coverTarget?.let { target ->
+            BackHandler { coverTarget = null }
+            CoverViewerScreen(
+                container, settings, target,
+                onClose = { coverTarget = null },
             )
         }
         chaptersTarget?.let { target ->

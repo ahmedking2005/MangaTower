@@ -362,4 +362,26 @@
     <string name="source_domain_edit">تعديل الدومين</string>
     <string name="drawer_current">الحالي</string>
     <string name="continue_card_title">أكمل القراءة</string>
+    <!-- v1.3.0: downloaded-work details + cover viewer -->
+    <string name="details_description">الوصف</string>
+    <string name="details_downloaded_chapters">الفصول المنزّلة</string>
+    <string name="details_delete_all">حذف كل التنزيلات</string>
+    <string name="details_delete_all_confirm">حذف كل الفصول المنزّلة لهذا العمل (%1$d)؟</string>
+    <string name="info_language">الترجمة</string>
+    <string name="info_on_device">في الجهاز</string>
+    <string name="info_chapters_of">فصل %1$d من %2$d</string>
+    <string name="info_progress">تقدم</string>
+    <string name="language_arabic">العربية</string>
+    <string name="language_english">الإنجليزية</string>
+    <string name="home_work_meta">%1$d فصل • %2$s</string>
+    <string name="home_next_chapter">التالي: %1$s</string>
+    <string name="home_last_read">آخر قراءة: %1$s</string>
+    <string name="description_more">المزيد</string>
+    <string name="description_less">أقل</string>
+    <string name="cover_title">الغلاف</string>
+    <string name="cover_save">حفظ الغلاف</string>
+    <string name="cover_saved">تم حفظ الغلاف في المعرض</string>
+    <string name="cover_save_failed">تعذّر حفظ الغلاف</string>
+    <string name="cover_unavailable">الغلاف غير متاح</string>
+    <string name="chapter_current">الفصل الحالي</string>
 </resources>
