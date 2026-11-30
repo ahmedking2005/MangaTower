@@ -199,6 +199,10 @@ fun ChaptersScreen(
                                         sourceId = target.sourceId,
                                         chapter = chapter,
                                         chapters = target.chapters,
+                                        // v1.4.0: hand the reader this
+                                        // chapter's download record when one
+                                        // exists (offline reading).
+                                        download = record,
                                     ),
                                 )
                             }
