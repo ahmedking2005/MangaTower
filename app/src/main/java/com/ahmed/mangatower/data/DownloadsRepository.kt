@@ -276,7 +276,8 @@ class DownloadsRepository(
                 return
             } catch (e: Exception) {
                 updateItem(next.id) {
-                    it.copy(state = QueueState.FAILED, error = e.message ?: "download failed")
+                    // Fixed token, never the raw exception text (v1.2.1).
+                    it.copy(state = QueueState.FAILED, error = "download failed")
                 }
             }
             currentItemId = null

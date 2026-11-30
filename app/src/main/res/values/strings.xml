@@ -63,6 +63,8 @@
     <string name="work_downloaded">Downloaded</string>
     <string name="work_download_failed">Download failed</string>
     <string name="work_no_chapters">No chapters found</string>
+    <string name="error_load_failed">Couldn\'t load. Check your connection and try again.</string>
+    <string name="backup_failed">The operation failed. Please try again.</string>
     <string name="work_checking_sources">Checking all sources…</string>
     <string name="work_status_ongoing">Ongoing</string>
     <string name="work_status_completed">Completed</string>
