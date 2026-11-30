@@ -324,6 +324,32 @@ fun AppRoot(container: AppContainer) {
             )
         }
 
+        // ---- crash report from the previous run (v1.3.1 diagnostic build):
+        // shown once per recorded crash; Settings → About keeps it until
+        // deleted. A Dialog window, so it renders above the lock gate too —
+        // Ahmed must be able to reach it and send the report out. ----
+        var crashReport by remember { mutableStateOf<String?>(null) }
+        var crashChecked by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            if (!crashChecked) {
+                crashChecked = true
+                crashReport = runCatching {
+                    com.ahmed.mangatower.diagnostics.CrashRecorder.pendingReport(context)
+                }.getOrNull()
+            }
+        }
+        crashReport?.let { report ->
+            com.ahmed.mangatower.ui.components.CrashReportDialog(
+                report = report,
+                onClose = {
+                    runCatching {
+                        com.ahmed.mangatower.diagnostics.CrashRecorder.markShown(context)
+                    }
+                    crashReport = null
+                },
+            )
+        }
+
         // ---- app lock gate: covers everything until unlocked ----
         if (locked && settings.appLockEnabled) {
             LockScreen(settings = settings, onUnlocked = { locked = false })

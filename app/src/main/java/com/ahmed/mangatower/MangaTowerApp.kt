@@ -7,6 +7,7 @@ import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import com.ahmed.mangatower.di.AppContainer
+import com.ahmed.mangatower.diagnostics.CrashRecorder
 
 class MangaTowerApp : Application(), SingletonImageLoader.Factory {
     lateinit var container: AppContainer
@@ -14,6 +15,9 @@ class MangaTowerApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        // v1.3.1 diagnostic build: the crash recorder goes in FIRST, before
+        // any other initialization, so even a startup crash is captured.
+        CrashRecorder.install(this)
         container = AppContainer(this)
         AppContainer.instance = container
     }
