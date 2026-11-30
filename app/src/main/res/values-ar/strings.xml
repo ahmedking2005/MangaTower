@@ -63,6 +63,8 @@
     <string name="work_downloaded">تم التنزيل</string>
     <string name="work_download_failed">فشل التنزيل</string>
     <string name="work_no_chapters">لم يتم العثور على فصول</string>
+    <string name="error_load_failed">تعذر التحميل. تحقق من اتصالك وحاول مرة أخرى.</string>
+    <string name="backup_failed">فشلت العملية. حاول مرة أخرى.</string>
     <string name="work_checking_sources">جارٍ فحص كل المصادر…</string>
     <string name="work_status_ongoing">مستمر</string>
     <string name="work_status_completed">مكتمل</string>
