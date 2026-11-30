@@ -71,7 +71,10 @@ data class AppSettings(
     val volumeKeyPaging: VolumeKeyPaging = VolumeKeyPaging.OFF,
     val orientationPolicy: OrientationPolicy = OrientationPolicy.FIXED_PORTRAIT,
     val themeMode: ThemeMode = ThemeMode.DARK,
-    val themeColor: ThemeColor = ThemeColor.PURPLE,
+    // v1.4.0 (ح): the BLUE glass theme is the first-run default (Ahmed's
+    // reference screenshot). Existing installs keep whatever their saved
+    // settings file already holds — this default only reaches fresh ones.
+    val themeColor: ThemeColor = ThemeColor.BLUE,
     val language: LanguageSetting = LanguageSetting.Auto,
     val startPage: StartPage = StartPage.LATEST,
     /** Per-source on/off toggles from the Settings → Sources section. */
@@ -135,6 +138,18 @@ data class AppSettings(
     val skippedUpdateVersion: String? = null,
     /** Update checker: last time GitHub Releases was polled. */
     val lastUpdateCheckMillis: Long = 0,
+    // ---- v1.4.0 ----
+    /** Downloads-tab storage bar hidden permanently by the user (the ✕ on
+     *  the bar itself). Reversible only from Settings → Storage. */
+    val storageBarHidden: Boolean = false,
+    /** When each per-work source pin was set (workId → epoch millis); the
+     *  cloud sync merges pins by this timestamp. Pins set before v1.4.0
+     *  have no entry and merge as timestamp 0. */
+    val perWorkSourcePinnedAt: Map<String, Long> = emptyMap(),
+    /** Tombstones for removed per-work pins (workId → epoch millis), so a
+     *  pin deleted on this device is not resurrected by an older cloud
+     *  row during sync. */
+    val perWorkSourceUnpinnedAt: Map<String, Long> = emptyMap(),
 ) {
     fun isSourceEnabled(sourceId: String, defaultEnabled: Boolean = true): Boolean =
         sourceEnabled[sourceId] ?: defaultEnabled

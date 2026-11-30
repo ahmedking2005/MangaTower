@@ -53,6 +53,9 @@ interface LibraryStore {
     // Reading statistics (v1.1)
     /** Accumulate one reading-session delta for a work. */
     fun recordReading(workId: String, pagesDelta: Int, chaptersFinishedDelta: Int, secondsDelta: Long)
+    /** Replace one work's accumulated statistics wholesale (v1.4.0 cloud
+     *  sync applies merged values through here). */
+    fun setReadingStats(stats: WorkReadingStats)
     fun readingStats(workId: String): WorkReadingStats?
     fun allReadingStats(): List<WorkReadingStats>
     fun clearReadingStats()
@@ -105,6 +108,7 @@ open class InMemoryLibraryStore : LibraryStore {
             lastReadAtMillis = System.currentTimeMillis(),
         )
     }
+    override fun setReadingStats(stats: WorkReadingStats) { statsByWork[stats.workId] = stats }
     override fun readingStats(workId: String) = statsByWork[workId]
     override fun allReadingStats() = statsByWork.values.toList()
     override fun clearReadingStats() { statsByWork.clear() }
