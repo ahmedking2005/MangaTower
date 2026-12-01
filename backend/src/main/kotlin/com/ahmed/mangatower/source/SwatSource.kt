@@ -95,7 +95,10 @@ class SwatSource(config: SourceConfig, http: MangaHttpClient) : AbstractSource(c
 
     companion object {
         const val API_BASE = "https://appswat.com/v2/api/v2"
-        const val MAX_CHAPTER_PAGES = 40
+        /** Runaway guard only (v1.4.3): the walk normally stops on the
+         *  API's hasNext=false or an empty page — 500 pages is far beyond
+         *  any real series, so this never truncates a chapter list. */
+        const val MAX_CHAPTER_PAGES = 500
     }
 }
 

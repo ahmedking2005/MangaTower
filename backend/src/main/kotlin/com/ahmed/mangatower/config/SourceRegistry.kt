@@ -79,6 +79,12 @@ class SourceRegistry(
     private fun madaraConfigFor(sourceId: String): MadaraConfig = when (sourceId) {
         // Lek's theme lazy-loads chapters through admin-ajax.
         "mangalek" -> MadaraConfig(chaptersViaAdminAjax = true)
+        // Hizo Manga (v1.4.3): series live under /content/<numeric-id>
+        // while the archive/listing page is /series/ — verified live
+        // 2026-12-01 (listing cards, series details, 119 inline chapters
+        // on one series page). Its admin-ajax bulk endpoint rejects our
+        // probe (HTTP 400), so chapters stay on the inline/ajax path.
+        "hizomanga" -> MadaraConfig(mangaPath = "content", listingPath = "series")
         else -> MadaraConfig()
     }
 

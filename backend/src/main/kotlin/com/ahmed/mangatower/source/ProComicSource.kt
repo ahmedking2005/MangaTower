@@ -241,7 +241,11 @@ class ProComicSource(config: SourceConfig, http: MangaHttpClient) : AbstractSour
             all += data.data
             if (all.size >= data.total || data.data.isEmpty()) break
             page++
-            if (page > 20) break
+            // Runaway guard only (v1.4.3): the normal stop is the API's
+            // own total / an empty page above. 200 pages × 100 = 20,000
+            // chapters — the old hard stop at page 20 could truncate a
+            // series with more than 2,000 chapters.
+            if (page > 200) break
         }
         return all.filter { it.language.equals("AR", true) }.map { ch ->
             Chapter(
