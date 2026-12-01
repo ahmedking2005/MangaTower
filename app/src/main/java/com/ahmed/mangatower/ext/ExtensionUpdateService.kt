@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import com.ahmed.mangatower.data.SettingsStore
 import com.ahmed.mangatower.ext.BulkUpdatePlanner
+import com.ahmed.mangatower.ext.DexFileGuard
 import com.ahmed.mangatower.ext.ExtensionIndex
 import com.ahmed.mangatower.ext.ExtensionRepo
 import com.ahmed.mangatower.ext.InstalledExtension
@@ -133,8 +134,11 @@ class ExtensionUpdateService(
             if (versionCode != update.targetVersionCode) return@withContext false
             val certHex = signerSha256(info) ?: return@withContext false
             if (!ExtensionRepo.isTrustedSigner(certHex)) return@withContext false
-            if (dest.exists()) dest.delete()
-            if (!tmp.renameTo(dest)) return@withContext false
+            // Delete-first replace + READ-ONLY result: Android 14+
+            // refuses to load dex from a writable file (v2.0.0 bug) —
+            // a downloaded override must land exactly like a bundled
+            // extraction does.
+            DexFileGuard.installStaged(tmp, dest)
             manager.recordOverride(update.packageName, update.targetVersionCode)
             true
         } catch (e: Exception) {

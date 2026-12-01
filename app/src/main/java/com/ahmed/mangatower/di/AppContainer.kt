@@ -78,8 +78,8 @@ class AppContainer(context: Context) {
     private val extensionNetworkHelper = eu.kanade.tachiyomi.network.NetworkHelper(appContext).also { helper ->
         eu.kanade.tachiyomi.network.NetworkHelper.clientProvider = { http.okHttpClient }
         eu.kanade.tachiyomi.host.ExtensionHostServices.install(appContext, helper)
-        eu.kanade.tachiyomi.AppInfo.hostVersionCode = 13
-        eu.kanade.tachiyomi.AppInfo.hostVersionName = "2.0.0"
+        eu.kanade.tachiyomi.AppInfo.hostVersionCode = 14
+        eu.kanade.tachiyomi.AppInfo.hostVersionName = "2.1.0"
     }
 
     val extensionUpdateService = com.ahmed.mangatower.ext.ExtensionUpdateService(
@@ -276,12 +276,36 @@ class AppContainer(context: Context) {
         return all.sortedBy { rank[it.id] ?: Int.MAX_VALUE }
     }
 
+    /** Which source set a source belongs to (v2.1 stage 3): extension
+     *  bridges are EXTENDED; config sources carry their set in the
+     *  config (originals + user customs = APP, the v2.1 re-implemented
+     *  set = ALTERNATIVE). Unknown ids fall back to APP. */
+    fun libraryOf(sourceId: String): com.ahmed.mangatower.config.SourceLibrary =
+        if (sourceId.startsWith("ext-")) com.ahmed.mangatower.config.SourceLibrary.EXTENDED
+        else registry.config.sources.firstOrNull { it.id == sourceId }?.librarySet
+            ?: com.ahmed.mangatower.config.SourceLibrary.APP
+
+    /** True when [sourceId]'s set is visible under the current source
+     *  mode. Used by the work page for its outside-mode notice; the
+     *  listing surfaces go through [enabledSources] instead. */
+    fun isModeVisible(sourceId: String): Boolean =
+        com.ahmed.mangatower.config.SourceModeFilter.isVisible(
+            settingsStore.settings.value.sourceMode, libraryOf(sourceId),
+        )
+
     /** Sources the user has enabled in Settings → Sources (all on by default),
-     *  in priority order. Extension sources default to enabled. */
+     *  in priority order, restricted to the sets the current source mode
+     *  shows (v2.1 stage 3). Extension sources default to enabled. This
+     *  feeds the Sources tab, unified search, the latest feed and the
+     *  work-page deep check; source MANAGEMENT keeps using
+     *  [orderedSources] so every set stays manageable in every mode. */
     fun enabledSources(): List<MangaSource> {
         val settings = settingsStore.settings.value
         val defaults = registry.config.sources.associate { it.id to it.enabledByDefault }
-        return orderedSources().filter { settings.isSourceEnabled(it.id, defaults[it.id] ?: true) }
+        val enabled = orderedSources().filter { settings.isSourceEnabled(it.id, defaults[it.id] ?: true) }
+        return com.ahmed.mangatower.config.SourceModeFilter.filter(enabled, settings.sourceMode) {
+            libraryOf(it.id)
+        }
     }
 
     fun sourceById(id: String): MangaSource? =

@@ -2,7 +2,10 @@ package com.ahmed.mangatower.ext
 
 import android.content.Context
 import android.util.Log
+import com.ahmed.mangatower.ext.DexFileGuard
 import com.ahmed.mangatower.ext.ExtensionActivation
+import com.ahmed.mangatower.ext.ExtensionLoadReport
+import com.ahmed.mangatower.ext.ExtensionPackageOutcome
 import com.ahmed.mangatower.ext.ExtensionSourceBridge
 import com.ahmed.mangatower.ext.StoredOverride
 import dalvik.system.DexClassLoader
@@ -10,6 +13,9 @@ import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.SourceFactory
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -40,10 +46,20 @@ class ExtensionManager(private val context: Context) {
     private val optDir = File(appContext.codeCacheDir, "extensions-opt")
     private val overridesFile = File(rootDir, "overrides.json")
     private val errorLog = File(rootDir, "load-errors.log")
+    private val reportFile = File(rootDir, "last-load.json")
 
     @Volatile
     var catalog: List<CatalogEntry> = emptyList()
         private set
+
+    /**
+     * The last completed load pass, as a report the UI renders verbatim
+     * (v2.1 diagnostics). Seeded from the persisted copy so the
+     * «مكتبة المصادر» card tells the truth from the first frame —
+     * including after a restart, before the background load lands.
+     */
+    private val _loadReport = MutableStateFlow<ExtensionLoadReport?>(readPersistedReport())
+    val loadReport: StateFlow<ExtensionLoadReport?> = _loadReport.asStateFlow()
 
     @Volatile
     var activeVersionCodes: Map<String, Int> = emptyMap()
@@ -75,6 +91,7 @@ class ExtensionManager(private val context: Context) {
         activeVersionCodes = active.associate { it.packageName to it.versionCode }
 
         val bridges = mutableListOf<ExtensionSourceBridge>()
+        val outcomes = mutableListOf<ExtensionPackageOutcome>()
         for (ext in active) {
             val apkFile = if (ext.origin == com.ahmed.mangatower.ext.ExtensionOrigin.OVERRIDE) {
                 File(updatesDir, ext.fileName)
@@ -82,19 +99,57 @@ class ExtensionManager(private val context: Context) {
                 File(bundledDir, ext.fileName)
             }
             if (!apkFile.isFile) {
-                logError(ext.packageName, IllegalStateException("apk missing: ${apkFile.path}"))
+                val e = IllegalStateException("apk missing: ${apkFile.path}")
+                logError(ext.packageName, e)
+                outcomes += ExtensionPackageOutcome.failure(ext.packageName, e)
                 continue
             }
-            bridges += runCatching { loadPackage(ext, apkFile) }
-                .getOrElse { e -> logError(ext.packageName, e); emptyList() }
+            val loaded = runCatching {
+                // Android 14+ refuses dex from a writable file (the
+                // v2.0.0 device failure). Re-apply read-only on EVERY
+                // load pass: installs an older build extracted while
+                // writable heal themselves here.
+                DexFileGuard.makeReadOnly(apkFile)
+                loadPackage(ext, apkFile)
+            }.getOrElse { e ->
+                logError(ext.packageName, e)
+                outcomes += ExtensionPackageOutcome.failure(ext.packageName, e)
+                emptyList()
+            }
+            if (loaded.isNotEmpty() || !outcomes.any { it.packageName == ext.packageName }) {
+                outcomes += ExtensionPackageOutcome.success(ext.packageName, loaded.size)
+            }
+            bridges += loaded
+        }
+        val report = ExtensionLoadReport(
+            atMillis = System.currentTimeMillis(),
+            totalPackages = entries.size,
+            totalSources = entries.sumOf { it.sources.size },
+            outcomes = outcomes,
+        )
+        _loadReport.value = report
+        runCatching {
+            rootDir.mkdirs()
+            reportFile.writeText(json.encodeToString(ExtensionLoadReport.serializer(), report))
         }
         return bridges
+    }
+
+    private fun readPersistedReport(): ExtensionLoadReport? {
+        if (!reportFile.isFile) return null
+        return runCatching {
+            json.decodeFromString(ExtensionLoadReport.serializer(), reportFile.readText())
+        }.getOrNull()
     }
 
     private fun loadPackage(
         ext: com.ahmed.mangatower.ext.ActiveExtension,
         apkFile: File,
     ): List<ExtensionSourceBridge> {
+        // The one DexClassLoader construction site in the app, and it is
+        // guarded: a writable file must never reach the loader (Android
+        // 14+ refuses it — the v2.0.0 silent device failure).
+        DexFileGuard.requireLoadable(apkFile)
         optDir.mkdirs()
         val loader = DexClassLoader(
             apkFile.absolutePath,
@@ -141,8 +196,9 @@ class ExtensionManager(private val context: Context) {
             appContext.assets.open("extensions/${entry.assetFile}").use { input ->
                 tmp.outputStream().use { input.copyTo(it) }
             }
-            if (dest.exists()) dest.delete()
-            check(tmp.renameTo(dest)) { "rename failed for ${entry.assetFile}" }
+            // Delete-first replace + READ-ONLY result: Android 14+
+            // refuses to load dex from a writable file (v2.0.0 bug).
+            DexFileGuard.installStaged(tmp, dest)
         }
         marker.writeText(stamp)
     }
