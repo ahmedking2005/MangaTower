@@ -13,8 +13,8 @@ android {
         applicationId = "com.ahmed.mangatower"
         minSdk = 29
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.4.3"
+        versionCode = 13
+        versionName = "2.0.0"
         // Single-arch delivery (Ahmed's rule): arm64-v8a only.
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -58,6 +58,9 @@ kotlin {
 
 dependencies {
     implementation(project(":backend"))
+    // Host implementation of the extension API the bundled extension
+    // packages link against (v2.0).
+    implementation(project(":extlib"))
 
     val composeBom = platform("androidx.compose:compose-bom:2026.11.01")
     implementation(composeBom)
@@ -81,6 +84,6 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-compose:3.6.3")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.6.3")
 
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 }

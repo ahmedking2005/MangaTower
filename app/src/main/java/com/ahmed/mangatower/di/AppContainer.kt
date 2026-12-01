@@ -63,6 +63,33 @@ class AppContainer(context: Context) {
      *  successful verification harvest. */
     val userAgentStore = com.ahmed.mangatower.net.UserAgentStore(File(filesDir, "user-agent.txt"))
     val http = MangaHttpClient(cookieJar, userAgentProvider = { userAgentStore.current() })
+    // --- extension sources (v2.0) ---
+    /** Bridges of the dynamically loaded extension sources, in catalog
+     *  order. Empty until the background load in [init] finishes; every
+     *  source accessor below merges these AFTER the built-ins. */
+    val extensionBridges = MutableStateFlow<List<com.ahmed.mangatower.ext.ExtensionSourceBridge>>(emptyList())
+
+    val extensionManager = com.ahmed.mangatower.ext.ExtensionManager(appContext)
+
+    /** Host services for the extension runtime — installed BEFORE any
+     *  extension is loaded: extension traffic runs on [http]'s client
+     *  (shared cookie jar + real-device UA). */
+    @Suppress("unused")
+    private val extensionNetworkHelper = eu.kanade.tachiyomi.network.NetworkHelper(appContext).also { helper ->
+        eu.kanade.tachiyomi.network.NetworkHelper.clientProvider = { http.okHttpClient }
+        eu.kanade.tachiyomi.host.ExtensionHostServices.install(appContext, helper)
+        eu.kanade.tachiyomi.AppInfo.hostVersionCode = 13
+        eu.kanade.tachiyomi.AppInfo.hostVersionName = "2.0.0"
+    }
+
+    val extensionUpdateService = com.ahmed.mangatower.ext.ExtensionUpdateService(
+        manager = extensionManager,
+        http = http,
+        settingsStore = settingsStore,
+        packageManager = appContext.packageManager,
+        onReloaded = { bridges -> extensionBridges.value = bridges },
+    )
+
     private val remoteConfig = RemoteSourceConfigService(
         fetchRemote = { url -> http.getString(url) },
         cacheFile = File(filesDir, "sources-remote-cache.json"),
@@ -107,7 +134,7 @@ class AppContainer(context: Context) {
         context = appContext,
         store = downloadsStore,
         pagesProvider = { sourceId, chapter ->
-            val source = registry.sourceById(sourceId)
+            val source = sourceById(sourceId)
                 ?: error("unknown source $sourceId")
             source.pageList(chapter.url)
         },
@@ -225,6 +252,12 @@ class AppContainer(context: Context) {
         // domain overrides or custom sources change.
         refreshRegistry(settingsStore.settings.value)
         scope.launch { settingsStore.settings.collect { refreshRegistry(it) } }
+        // Extension sources (v2.0): extract + load in the background —
+        // never blocks startup; failures are logged per package inside
+        // the manager and simply leave the built-ins working alone.
+        scope.launch {
+            extensionBridges.value = extensionManager.load()
+        }
         // Cloud sync (v1.4.0): any favourites/settings change while signed
         // in schedules a debounced push (a no-op when signed out).
         scope.launch { favouritesStore.state.collect { cloudSync.scheduleSync() } }
@@ -234,21 +267,25 @@ class AppContainer(context: Context) {
     /** All sources in the user's priority order (Settings → إدارة المصادر);
      *  sources missing from the saved order keep config order at the end. */
     fun orderedSources(): List<MangaSource> {
+        // Built-ins first (registry order), extension bridges after them in
+        // catalog order (v2.0). A saved user order ranks both groups alike.
+        val all = registry.sources + extensionBridges.value
         val order = settingsStore.settings.value.sourceOrder
-        if (order.isEmpty()) return registry.sources
+        if (order.isEmpty()) return all
         val rank = order.withIndex().associate { (i, id) -> id to i }
-        return registry.sources.sortedBy { rank[it.id] ?: Int.MAX_VALUE }
+        return all.sortedBy { rank[it.id] ?: Int.MAX_VALUE }
     }
 
     /** Sources the user has enabled in Settings → Sources (all on by default),
-     *  in priority order. */
+     *  in priority order. Extension sources default to enabled. */
     fun enabledSources(): List<MangaSource> {
         val settings = settingsStore.settings.value
         val defaults = registry.config.sources.associate { it.id to it.enabledByDefault }
         return orderedSources().filter { settings.isSourceEnabled(it.id, defaults[it.id] ?: true) }
     }
 
-    fun sourceById(id: String): MangaSource? = registry.sourceById(id)
+    fun sourceById(id: String): MangaSource? =
+        registry.sourceById(id) ?: extensionBridges.value.firstOrNull { it.id == id }
 
     fun aggregator(): SearchAggregator = SearchAggregator(
         sources = enabledSources(),
