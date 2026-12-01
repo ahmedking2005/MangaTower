@@ -177,6 +177,7 @@ fun SourceBrowseScreen(
     val results = remember { mutableStateListOf<Manga>() }
     var loading by remember { mutableStateOf(true) }
     var failed by remember { mutableStateOf(false) }
+    var siteDown by remember { mutableStateOf(false) }
     var challenge by remember { mutableStateOf(false) }
     var searched by remember { mutableStateOf(false) }
     var retryTick by remember { mutableStateOf(0) }
@@ -184,6 +185,7 @@ fun SourceBrowseScreen(
     suspend fun load(block: suspend () -> List<Manga>) {
         loading = true
         failed = false
+        siteDown = false
         challenge = false
         try {
             val found = block()
@@ -193,6 +195,10 @@ fun SourceBrowseScreen(
             throw e
         } catch (e: ChallengeRequiredException) {
             challenge = true
+        } catch (e: com.ahmed.mangatower.source.SourceSiteDownException) {
+            // v1.4.2: honest state — the site itself is unreachable, which
+            // is NOT "nothing here yet" and not a generic failure either.
+            siteDown = true
         } catch (e: Exception) {
             failed = true
         } finally {
@@ -292,7 +298,7 @@ fun SourceBrowseScreen(
                         Spacer(Modifier.height(14.dp))
                         Button(onClick = {
                             val src = source ?: return@Button
-                            onOpenCaptcha(CaptchaTarget(src.id, src.baseUrl))
+                            onOpenCaptcha(CaptchaTarget(src.id, src.verificationUrl))
                         }) {
                             Text(stringResource(R.string.source_browse_verify))
                         }
@@ -301,6 +307,20 @@ fun SourceBrowseScreen(
                 loading && results.isEmpty() -> {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator()
+                    }
+                }
+                siteDown -> {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                stringResource(R.string.source_site_down),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Button(onClick = { retryTick++ }) {
+                                Text(stringResource(R.string.retry))
+                            }
+                        }
                     }
                 }
                 failed -> {
