@@ -77,6 +77,9 @@
     <string name="reader_chapter">Chapter %1$s</string>
     <string name="reader_page_of">%1$d / %2$d</string>
     <string name="reader_locked_msg">This chapter is locked on the source.</string>
+    <string name="reader_preparing_pages">Preparing the chapter pages from the source site…</string>
+    <string name="reader_preparing_found">%1$d pages found so far…</string>
+    <string name="reader_prepare_failed">The chapter pages could not be prepared from the site. Try again.</string>
     <string name="reader_session_msg">This source needs an in-browser session to open pages.</string>
     <string name="reader_challenge_msg">This source needs verification before pages can load.</string>
     <string name="reader_verify_now">Verify now</string>
@@ -85,6 +88,9 @@
     <string name="captcha_title">Source verification</string>
     <string name="captcha_hint">Complete the check on the site, then tap Done. Your cookies are saved so you are not asked again.</string>
     <string name="captcha_done">Done — save cookies</string>
+        <string name="captcha_verifying">Verifying…</string>
+    <string name="captcha_not_accepted">The check was not accepted yet — finish the challenge on the page, then tap Done again.</string>
+    <string name="source_site_down">This source is down on the site\'s side right now. Try again later.</string>
     <string name="captcha_saved">Verification saved</string>
 
     <!-- Settings hub -->
