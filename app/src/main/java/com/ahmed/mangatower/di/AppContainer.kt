@@ -56,7 +56,13 @@ class AppContainer(context: Context) {
      *  [cookieStore]; every scraper (and Coil, via [http]) reuses it. */
     val cookieJar = PersistentCookieJar(File(filesDir, "cookies.json"))
     val cookieStore = cookieJar.asCookieStore()
-    val http = MangaHttpClient(cookieJar)
+    /** The device's REAL WebView User-Agent (v1.4.2). Cloudflare binds
+     *  cf_clearance cookies to the UA that solved the challenge; replaying
+     *  them with a different (fabricated) UA caused the endless
+     *  verification loop. Captured at startup below and refreshed at every
+     *  successful verification harvest. */
+    val userAgentStore = com.ahmed.mangatower.net.UserAgentStore(File(filesDir, "user-agent.txt"))
+    val http = MangaHttpClient(cookieJar, userAgentProvider = { userAgentStore.current() })
     private val remoteConfig = RemoteSourceConfigService(
         fetchRemote = { url -> http.getString(url) },
         cacheFile = File(filesDir, "sources-remote-cache.json"),
@@ -203,6 +209,11 @@ class AppContainer(context: Context) {
     fun emitVolumeKey(keyCode: Int) { _volumeKeys.tryEmit(keyCode) }
 
     init {
+        // v1.4.2: capture the device's real WebView UA before any request
+        // can race out with the fallback constant.
+        runCatching {
+            android.webkit.WebSettings.getDefaultUserAgent(appContext)
+        }.getOrNull()?.let { userAgentStore.update(it) }
         // Best-effort remote source-config refresh (domain rotations) —
         // bundled config stays active if the fetch fails. A refreshed config
         // takes effect on the next app start (registry is immutable here).

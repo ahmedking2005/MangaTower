@@ -11,16 +11,21 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -40,6 +45,18 @@ import kotlinx.coroutines.launch
  * cookie store, so the scrapers (and Coil image loads) reuse them and the
  * user is not asked again. For ProComic, the Turnstile response token is
  * also extracted and handed to the source.
+ *
+ * v1.4.2 changes (the endless-loop fix):
+ *  - the WebView gets full browser settings (wide viewport, overview mode,
+ *    zoom) so sites render exactly like in Chrome — the user complained
+ *    the pages "looked wrong" and challenges were hard to complete;
+ *  - the WebView's own User-Agent is captured into the shared UA store:
+ *    Cloudflare binds cf_clearance to the UA, and the scrapers must replay
+ *    the cookies with THIS UA, not a fabricated constant;
+ *  - Done no longer closes blindly: after harvesting, a REAL light request
+ *    through the source's natural path (its first listing) must succeed.
+ *    If the site still refuses, the screen stays open with a clear
+ *    message instead of closing silently and looping forever.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -51,8 +68,10 @@ fun CaptchaScreen(
     val scope = rememberCoroutineScope()
     val appSettings = container.settingsStore.settings.value
     var webView: WebView? = null
+    var verifying by remember { mutableStateOf(false) }
+    var notAccepted by remember { mutableStateOf(false) }
 
-    fun harvestAndFinish() {
+    fun harvestCookies() {
         val cookieManager = CookieManager.getInstance()
         cookieManager.flush()
         val urls = listOfNotNull(target.url, webView?.url).distinct()
@@ -64,18 +83,47 @@ fun CaptchaScreen(
                 container.cookieStore.saveFromWebView(source.baseUrl, header)
             }
         }
-        // ProComic: hand the solved Turnstile token to the source.
+    }
+
+    /** Prove the harvest worked: one real request through the source's own
+     *  listing path. Any refusal (challenge/403/transport) = not accepted. */
+    suspend fun verifyAccess(): Boolean {
+        val source = container.sourceById(target.sourceId) ?: return true
+        return runCatching { source.latestUpdates(1); true }.getOrDefault(false)
+    }
+
+    fun finishIfAccepted() {
+        scope.launch {
+            verifying = true
+            notAccepted = false
+            harvestCookies()
+            val accepted = verifyAccess()
+            verifying = false
+            if (accepted) {
+                // Refresh the shared UA from the very WebView that solved
+                // the challenge — the cookies are bound to it.
+                webView?.settings?.userAgentString?.let { container.userAgentStore.update(it) }
+                onDone()
+            } else {
+                notAccepted = true
+            }
+        }
+    }
+
+    fun harvestAndFinish() {
+        // ProComic: hand the solved Turnstile token to the source BEFORE
+        // verifying, so the verification request itself uses it.
         val source = container.sourceById(target.sourceId)
         if (source is ProComicSource) {
             webView?.evaluateJavascript(
-                "(function(){var el=document.querySelector('[name=\"cf-turnstile-response\"],textarea[name=\"g-recaptcha-response\"]');return el?el.value:'';})()",
+                "(function(){var el=document.querySelector('[name=\"cf-turnstile-response\"],textarea[name=\"g-recaptcha-response\"]');if(el&&el.value)return el.value;try{return (window.turnstile&&turnstile.getResponse())||'';}catch(e){return '';}})()",
             ) { raw ->
                 val token = raw?.trim('"')?.takeIf { it.isNotBlank() && it != "null" }
                 if (token != null) source.setTurnstileToken(token)
-                onDone()
-            }
+                finishIfAccepted()
+            } ?: finishIfAccepted()
         } else {
-            onDone()
+            finishIfAccepted()
         }
     }
 
@@ -95,14 +143,25 @@ fun CaptchaScreen(
         ) {
             GlassIconButton(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back), appSettings, onDone)
             Spacer(Modifier.weight(1f))
-            Button(onClick = { scope.launch { harvestAndFinish() } }) {
-                Text(stringResource(R.string.captcha_done))
+            if (verifying) {
+                CircularProgressIndicator(modifier = Modifier.size(22.dp))
+                Text(
+                    stringResource(R.string.captcha_verifying),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 10.dp),
+                )
+            } else {
+                Button(onClick = { harvestAndFinish() }) {
+                    Text(stringResource(R.string.captcha_done))
+                }
             }
         }
         Text(
-            stringResource(R.string.captcha_hint),
+            stringResource(if (notAccepted) R.string.captcha_not_accepted else R.string.captcha_hint),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (notAccepted) MaterialTheme.colorScheme.error
+            else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
         )
         AndroidView(
@@ -111,6 +170,14 @@ fun CaptchaScreen(
                     webView = this
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
+                    // Full browser shape (v1.4.2): pages must render like in
+                    // Chrome — wide viewport + overview scaling + zoom.
+                    settings.useWideViewPort = true
+                    settings.loadWithOverviewMode = true
+                    settings.setSupportZoom(true)
+                    settings.builtInZoomControls = true
+                    settings.displayZoomControls = false
+                    settings.textZoom = 100
                     webViewClient = WebViewClient()
                     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                     loadUrl(target.url)
