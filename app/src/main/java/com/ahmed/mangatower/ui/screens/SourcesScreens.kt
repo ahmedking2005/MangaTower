@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -93,13 +94,14 @@ fun SourcesScreen(
 ) {
     // Recompose when the background extension load lands (v2.0).
     val bridges by container.extensionBridges.collectAsState()
-    val sources = remember(settings.sourceEnabled, settings.sourceOrder, bridges) { container.enabledSources() }
+    val sources = remember(settings.sourceEnabled, settings.sourceOrder, settings.sourceMode, bridges) { container.enabledSources() }
     val accent = accentColor(
         settings.themeColor,
         settings.themeMode == com.ahmed.mangatower.settings.ThemeMode.DARK,
     )
     Column(Modifier.fillMaxSize()) {
         TabTopBar(stringResource(R.string.tab_sources), settings, onSearch, stringResource(R.string.search_hint))
+        SourceModePicker(container, settings)
         ExtensionUpdateCard(container, settings)
         if (sources.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -157,6 +159,51 @@ fun SourcesScreen(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Source-mode selector (v2.1 stage 3): the SAME persisted setting is
+ * offered at the top of the Sources tab and in Settings → Sources. Four
+ * states — All (default) or one of the three source sets. Switching
+ * never touches pins, favourites or progress (keyed by work, not set).
+ */
+@Composable
+fun SourceModePicker(container: AppContainer, settings: AppSettings) {
+    val options = listOf(
+        com.ahmed.mangatower.config.SourceMode.ALL to stringResource(R.string.source_mode_all),
+        com.ahmed.mangatower.config.SourceMode.EXTENDED to stringResource(R.string.source_mode_extended),
+        com.ahmed.mangatower.config.SourceMode.ALTERNATIVE to stringResource(R.string.source_mode_alternative),
+        com.ahmed.mangatower.config.SourceMode.APP to stringResource(R.string.source_mode_app),
+    )
+    androidx.compose.foundation.lazy.LazyRow(
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        items(options, key = { it.first.name }) { (mode, label) ->
+            val selected = settings.sourceMode == mode
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(
+                        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                        else Color.White.copy(alpha = 0.07f),
+                    )
+                    .clickable {
+                        container.settingsStore.update { it.copy(sourceMode = mode) }
+                    }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    label,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                    color = if (selected) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             }
         }
     }

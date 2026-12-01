@@ -806,6 +806,21 @@ private fun SourceManagementSection(
 
     Column(Modifier.verticalScroll(rememberScrollState())) {
         ExtensionUpdateCard(container, settings)
+        // Source mode (v2.1 stage 3): the same persisted setting as the
+        // picker at the top of the Sources tab — two entry points, one value.
+        Text(
+            stringResource(R.string.source_mode_title),
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+        )
+        Text(
+            stringResource(R.string.source_mode_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp),
+        )
+        SourceModePicker(container, settings)
+        Spacer(Modifier.height(8.dp))
         Text(
             stringResource(R.string.sources_preferred),
             fontWeight = FontWeight.SemiBold,

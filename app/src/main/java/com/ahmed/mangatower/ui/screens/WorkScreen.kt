@@ -920,6 +920,20 @@ fun WorkScreen(
                         ) { Text(stringResource(R.string.work_unpin_source)) }
                     }
                 }
+                // v2.1 stage 3: the displayed copy's set sits outside the
+                // active source mode. The copy still loads — it is THIS
+                // work's own copy and library state is keyed by work —
+                // but the page says so instead of silently substituting
+                // another source's copy (v1.2.1 rule).
+                val shownSourceId = displaySourceId ?: seedManga?.sourceId
+                if (shownSourceId != null && !container.isModeVisible(shownSourceId)) {
+                    Text(
+                        stringResource(R.string.work_source_outside_mode),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                    )
+                }
             }
             // ---- THE primary button (points 2 + B): start → morphs to continue ----
             if (displaySourceId != null && (firstChapter != null || hasProgress)) {
