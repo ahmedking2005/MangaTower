@@ -12,6 +12,11 @@ data class WorkTarget(
     val thumbnailUrl: String?,
     val sourceId: String? = null,
     val workUrl: String? = null,
+    /** True only when the work was opened from a specific source's own
+     *  browse / in-source search (v1.4.3): that source then becomes the
+     *  work's primary source, persisted as its per-work pin. Unified
+     *  search and the general tabs leave this false. */
+    val fromSourceContext: Boolean = false,
 )
 
 data class ReaderTarget(
