@@ -30,14 +30,24 @@ import kotlinx.serialization.encoding.Encoder
  *  - chapters:GET /api/public/<type>/<contentId>/chapters?limit=&order=desc&page=
  *  - web URLs: /ar/<slug>-<id> and /ar/chapter/<slug>-<number>-<chapterId>
  *
- * TURNSTILE BOUNDARY (by design, never bypassed): the first listing page is
- * public, but deeper pages/filters answer 403 unless the request carries an
- * `x-turnstile-token` minted by solving Cloudflare Turnstile on the site's
- * series page (tokens live ~5 minutes). In the app, the user solves it once
- * in a WebView; the token is then handed to [setTurnstileToken] and cookies
- * persist in the shared jar. Without a token, a 403 surfaces as
- * [ChallengeRequiredException]. The listing endpoint also 403s calls made
- * < ~5 s apart, so listing calls are paced here.
+ * TURNSTILE BOUNDARY (by design, never bypassed): deeper pages/filters
+ * answer 403 unless the request carries an `x-turnstile-token` minted by
+ * solving Cloudflare Turnstile on the site's series page (tokens live
+ * ~5 minutes). In the app, the user solves it once in a WebView; the token
+ * is then handed to [setTurnstileToken] and cookies persist in the shared
+ * jar. Without a token, a 403 surfaces as [ChallengeRequiredException].
+ * The listing endpoint also 403s calls made < ~5 s apart, so listing
+ * calls are paced here.
+ *
+ * LIVE RECHECK (2026-12-01, v1.4.2): from the test network even listing
+ * page 1 answered 403 {"message":"Turnstile token required"} — the
+ * "first page is public" note no longer held there. The behaviour is
+ * unchanged either way: content is requested first and verification is
+ * demanded only when the API actually refuses. Two loop bugs were fixed:
+ * the harvested token is now really sent (it never was), and the WebView
+ * verification opens /ar/series where the widget actually lives. When a
+ * token expires (~5 min) only the refused call asks for verification
+ * again — the source is never blocked pre-emptively.
  *
  * Reader pages: the chapter page's server-rendered payload embeds direct
  * image URLs (app.procomic.pro/chapters/<seriesId>/<chapterId>/p<N>/…);
@@ -47,6 +57,13 @@ import kotlinx.serialization.encoding.Encoder
 class ProComicSource(config: SourceConfig, http: MangaHttpClient) : AbstractSource(config, http) {
 
     override val needsCaptcha: Boolean get() = true
+
+    /** The Turnstile widget lives on the series page (verified live
+     *  2026-12-01 in the site's own JS bundle: sitekey rendered by the
+     *  /ar/series page component) — NOT on the homepage. Opening the
+     *  homepage for verification was one half of the endless loop: the
+     *  widget never rendered, so no token was ever minted. */
+    override val verificationUrl: String get() = "$baseUrl/$lang/series"
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val lang = "ar"
@@ -168,18 +185,32 @@ class ProComicSource(config: SourceConfig, http: MangaHttpClient) : AbstractSour
         alternativeTitles = metadata?.altTitles ?: emptyList(),
     )
 
+    /** GET against the public API with the fresh Turnstile token attached
+     *  (v1.4.2) and uniform refusal handling: any 403 / classified bot
+     *  challenge becomes [ChallengeRequiredException]. */
+    private suspend fun apiGet(url: String, referer: String?): String {
+        val tokenHeaders = tokenIfFresh?.let { mapOf("x-turnstile-token" to it) } ?: emptyMap()
+        return try {
+            http.getString(url, referer = referer, headers = tokenHeaders)
+        } catch (e: com.ahmed.mangatower.net.ChallengeResponseException) {
+            throw ChallengeRequiredException(id, "API blocked by a bot challenge (HTTP ${e.statusCode})")
+        } catch (e: java.io.IOException) {
+            if (e.message?.contains("HTTP 403") == true) {
+                throw ChallengeRequiredException(id, "API needs a Turnstile token (HTTP 403)")
+            }
+            throw e
+        }
+    }
+
     private suspend fun listing(query: String, sort: String, page: Int): List<Manga> {
         paceListing()
         val q = java.net.URLEncoder.encode(query, "UTF-8")
         val url = "$baseUrl/api/public/content?search=$q&sort=$sort&limit=20&page=$page"
-        val text = try {
-            http.getString(url, referer = "$baseUrl/$lang/series")
-        } catch (e: java.io.IOException) {
-            if (e.message?.contains("HTTP 403") == true) {
-                throw ChallengeRequiredException(id, "listing needs a Turnstile token (HTTP 403) — solve it in a WebView and call setTurnstileToken()")
-            }
-            throw e
-        }
+        // v1.4.2 FIX: the harvested token is actually SENT now (via apiGet).
+        // Before this build setTurnstileToken() stored the token and
+        // nothing ever read it — the other half of the endless verification
+        // loop. The header name was confirmed from the site's own bundle.
+        val text = apiGet(url, referer = "$baseUrl/$lang/series")
         val data = json.decodeFromString<ContentPageDto>(text)
         return data.data.filter { it.isReadable }.map { it.toManga() }
     }
@@ -190,7 +221,7 @@ class ProComicSource(config: SourceConfig, http: MangaHttpClient) : AbstractSour
 
     override suspend fun mangaDetails(mangaUrl: String): Manga {
         val idPart = mangaUrl.substringAfterLast('-').substringBefore('#')
-        val text = http.getString("$baseUrl/api/public/content/$idPart", referer = baseUrl)
+        val text = apiGet("$baseUrl/api/public/content/$idPart", referer = baseUrl)
         return json.decodeFromString<ContentDto>(text).toManga()
     }
 
@@ -202,7 +233,7 @@ class ProComicSource(config: SourceConfig, http: MangaHttpClient) : AbstractSour
         val all = mutableListOf<ChapterDto>()
         var page = 1
         while (true) {
-            val text = http.getString(
+            val text = apiGet(
                 "$baseUrl/api/public/$type/$contentId/chapters?limit=$limit&order=desc&page=$page",
                 referer = baseUrl,
             )

@@ -44,19 +44,33 @@ abstract class AbstractSource(
                 return html
             } catch (e: ChallengeRequiredException) {
                 throw e
+            } catch (e: com.ahmed.mangatower.net.ChallengeResponseException) {
+                // v1.4.2: the HTTP layer classified a non-2xx answer as an
+                // anti-bot challenge (e.g. Cloudflare 403 "Just a moment").
+                throw ChallengeRequiredException(id, "interstitial at $target (HTTP ${e.statusCode})")
             } catch (e: IOException) {
                 lastError = e
                 advanceDomain()
             }
         }
-        throw lastError ?: IOException("request failed for $url")
+        // v1.4.2: every attempt failed without an HTTP answer — the site
+        // itself is unreachable; say so honestly instead of a generic error.
+        val last = lastError
+        if (last != null && com.ahmed.mangatower.net.NetworkErrors.isTransportFailure(last)) {
+            throw SourceSiteDownException(id, "all domains unreachable (${last.javaClass.simpleName})")
+        }
+        throw last ?: IOException("request failed for $url")
     }
 
     protected suspend fun getDoc(url: String, referer: String? = null): Document =
         org.jsoup.Jsoup.parse(getHtml(url, referer), onActiveDomain(url))
 
     protected suspend fun postFormHtml(url: String, fields: Map<String, String>, referer: String? = null): String {
-        val html = http.postForm(onActiveDomain(url), fields, referer)
+        val html = try {
+            http.postForm(onActiveDomain(url), fields, referer)
+        } catch (e: com.ahmed.mangatower.net.ChallengeResponseException) {
+            throw ChallengeRequiredException(id, "interstitial at $url (HTTP ${e.statusCode})")
+        }
         if (MangaHttpClient.looksLikeChallenge(html)) {
             throw ChallengeRequiredException(id, "interstitial at $url")
         }

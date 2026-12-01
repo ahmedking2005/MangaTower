@@ -170,7 +170,15 @@ class PersistentCookieJar(private val file: java.io.File) : CookieJar {
 class MangaHttpClient(
     val cookieJar: CookieJar = InMemoryCookieJar(),
     userAgent: String = DEFAULT_UA,
+    /** When set, the UA is read from this provider on EVERY request (v1.4.2)
+     *  so a freshly captured device UA takes effect immediately — the
+     *  [userAgent] constructor value is then only the initial fallback. */
+    private val userAgentProvider: (() -> String)? = null,
 ) {
+    private val fixedUserAgent = userAgent
+
+    /** The UA the next request will present. */
+    fun effectiveUserAgent(): String = userAgentProvider?.invoke() ?: fixedUserAgent
     val okHttp: OkHttpClient = OkHttpClient.Builder()
         .cookieJar(cookieJar)
         .connectTimeout(20, TimeUnit.SECONDS)
@@ -190,35 +198,57 @@ class MangaHttpClient(
         }
         .addInterceptor { chain ->
             val req = chain.request().newBuilder()
-                .header("User-Agent", userAgent)
+                .header("User-Agent", effectiveUserAgent())
                 .header("Accept-Language", "ar,en;q=0.8")
                 .build()
             chain.proceed(req)
         }
         .build()
 
-    suspend fun getString(url: String, referer: String? = null): String =
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { execute(url, referer, null) }
+    suspend fun getString(
+        url: String, referer: String? = null, headers: Map<String, String> = emptyMap(),
+    ): String =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { execute(url, referer, null, headers) }
 
-    suspend fun postForm(url: String, fields: Map<String, String>, referer: String? = null): String =
+    suspend fun postForm(
+        url: String, fields: Map<String, String>, referer: String? = null,
+        headers: Map<String, String> = emptyMap(),
+    ): String =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val body = FormBody.Builder().apply { fields.forEach { (k, v) -> add(k, v) } }.build()
-            execute(url, referer, body)
+            execute(url, referer, body, headers)
         }
 
-    suspend fun postJson(url: String, jsonBody: String, referer: String? = null): String =
+    suspend fun postJson(
+        url: String, jsonBody: String, referer: String? = null,
+        headers: Map<String, String> = emptyMap(),
+    ): String =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val body = jsonBody.toRequestBody("application/json; charset=utf-8".toMediaType())
-            execute(url, referer, body)
+            execute(url, referer, body, headers)
         }
 
-    private fun execute(url: String, referer: String?, body: okhttp3.RequestBody?): String {
+    private fun execute(
+        url: String, referer: String?, body: okhttp3.RequestBody?,
+        headers: Map<String, String> = emptyMap(),
+    ): String {
         val builder = Request.Builder().url(url)
         if (body != null) builder.post(body)
         if (referer != null) builder.header("Referer", referer)
+        headers.forEach { (k, v) -> builder.header(k, v) }
         okHttp.newCall(builder.build()).execute().use { resp ->
             val text = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) throw IOException("HTTP ${resp.code} for $url")
+            if (!resp.isSuccessful) {
+                // v1.4.2: a non-2xx answer can BE the anti-bot challenge
+                // (Cloudflare answers 403 + "Just a moment…"). Classify it
+                // before degrading it to a generic HTTP error, so sources
+                // can offer the WebView verification instead of "failed".
+                val headerMap = resp.headers.toMultimap().mapValues { (_, v) -> v.firstOrNull().orEmpty() }
+                if (ChallengeClassifier.isChallenge(resp.code, headerMap, text)) {
+                    throw ChallengeResponseException(url, resp.code)
+                }
+                throw IOException("HTTP ${resp.code} for $url")
+            }
             return text
         }
     }
@@ -234,12 +264,22 @@ class MangaHttpClient(
             okHttp.newCall(Request.Builder().url(url).build()).execute().use { it.code }
         }
 
-    suspend fun getBytes(url: String, referer: String? = null): ByteArray =
+    suspend fun getBytes(
+        url: String, referer: String? = null, headers: Map<String, String> = emptyMap(),
+    ): ByteArray =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val builder = Request.Builder().url(url)
             if (referer != null) builder.header("Referer", referer)
+            headers.forEach { (k, v) -> builder.header(k, v) }
             okHttp.newCall(builder.build()).execute().use { resp ->
-                if (!resp.isSuccessful) throw IOException("HTTP ${resp.code} for $url")
+                if (!resp.isSuccessful) {
+                    val headerMap = resp.headers.toMultimap().mapValues { (_, v) -> v.firstOrNull().orEmpty() }
+                    val peek = runCatching { resp.peekBody(60_000).string() }.getOrDefault("")
+                    if (ChallengeClassifier.isChallenge(resp.code, headerMap, peek)) {
+                        throw ChallengeResponseException(url, resp.code)
+                    }
+                    throw IOException("HTTP ${resp.code} for $url")
+                }
                 resp.body?.bytes() ?: throw IOException("Empty body for $url")
             }
         }
