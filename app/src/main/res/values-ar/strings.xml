@@ -77,6 +77,9 @@
     <string name="reader_chapter">الفصل %1$s</string>
     <string name="reader_page_of">%1$d / %2$d</string>
     <string name="reader_locked_msg">هذا الفصل مقفل على المصدر.</string>
+    <string name="reader_preparing_pages">جارٍ تجهيز صفحات الفصل من موقع المصدر…</string>
+    <string name="reader_preparing_found">تم العثور على %1$d صفحة حتى الآن…</string>
+    <string name="reader_prepare_failed">تعذّر تجهيز صفحات الفصل من الموقع — حاول مرة أخرى.</string>
     <string name="reader_session_msg">هذا المصدر يحتاج جلسة متصفح لفتح الصفحات.</string>
     <string name="reader_challenge_msg">هذا المصدر يحتاج تحققًا قبل تحميل الصفحات.</string>
     <string name="reader_verify_now">تحقق الآن</string>
@@ -85,6 +88,9 @@
     <string name="captcha_title">التحقق من المصدر</string>
     <string name="captcha_hint">أكمل التحقق على الموقع ثم اضغط «تم». تُحفظ الكوكيز حتى لا يُطلب منك التحقق مرة أخرى.</string>
     <string name="captcha_done">تم — حفظ الكوكيز</string>
+        <string name="captcha_verifying">جارٍ التحقق…</string>
+    <string name="captcha_not_accepted">لسه التحقق ما اتقبلش — كمّل التحدي في الصفحة وحاول تاني</string>
+    <string name="source_site_down">المصدر متوقف حاليًا من ناحية الموقع نفسه — جرّب تاني بعدين</string>
     <string name="captcha_saved">تم حفظ التحقق</string>
 
     <!-- Settings hub -->
