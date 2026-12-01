@@ -356,6 +356,9 @@ fun SourceBrowseScreen(
                                 thumbnailUrl = manga.thumbnailUrl,
                                 sourceId = manga.sourceId,
                                 workUrl = manga.url,
+                                // Opened from THIS source's browse / in-source
+                                // search: it becomes the work's primary source.
+                                fromSourceContext = true,
                             )
                         },
                         container = container,

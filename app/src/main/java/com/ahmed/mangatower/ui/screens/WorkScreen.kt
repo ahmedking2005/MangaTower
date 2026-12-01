@@ -76,6 +76,7 @@ import com.ahmed.mangatower.model.Chapter
 import com.ahmed.mangatower.model.Manga
 import com.ahmed.mangatower.model.MangaStatus
 import com.ahmed.mangatower.search.CopyCandidate
+import com.ahmed.mangatower.search.DefaultSourcePolicy
 import com.ahmed.mangatower.search.WorkCopyResolver
 import com.ahmed.mangatower.search.WorkIdentityVerifier
 import com.ahmed.mangatower.settings.AppSettings
@@ -176,7 +177,8 @@ fun WorkScreen(
     var downloadMessage by remember { mutableStateOf<String?>(null) }
 
     val isFavourite = favourites.favouritedAtByWork.containsKey(target.workId)
-    val pinnedSource = settings.effectiveSourceFor(target.workId)
+    // (The effective pin is computed fresh inside the load effect — v1.4.3
+    // Fix 1 — because a source-context entry writes a new pin there first.)
 
     /** The opened copy as a seed (before its details load): the navigation
      *  target's copy, else the stored preferred binding. */
@@ -271,6 +273,37 @@ fun WorkScreen(
         checkingSources = true
         loadError = null
         challengeSourceIds = emptySet()
+        // v1.4.3 (Fix 1): entering from a specific source's own browse /
+        // in-source search makes THAT source this work's primary source.
+        // Persist it through the exact v1.4.0 pin write pattern (so it is
+        // kept and synced via work_sources) BEFORE the deep check runs,
+        // and resolve below with the fresh in-effect value — the
+        // composition-captured `pinnedSource` cannot see this write yet.
+        val freshSettings = container.settingsStore.settings.value
+        val storedPin = freshSettings.perWorkSourceOverride[target.workId]
+        val pinToPersist = DefaultSourcePolicy.pinToPersistOnEntry(
+            entrySourceId = target.sourceId,
+            fromSourceContext = target.fromSourceContext,
+            currentPin = storedPin,
+        )
+        if (pinToPersist != null) {
+            container.settingsStore.update { s ->
+                s.copy(
+                    perWorkSourceOverride = s.perWorkSourceOverride + (target.workId to pinToPersist),
+                    perWorkSourcePinnedAt = s.perWorkSourcePinnedAt +
+                        (target.workId to System.currentTimeMillis()),
+                    perWorkSourceUnpinnedAt = s.perWorkSourceUnpinnedAt - target.workId,
+                )
+            }
+            container.cloudSync.scheduleSync()
+        }
+        val effectivePin = DefaultSourcePolicy.effectivePinnedSourceId(
+            manualSourceId = null,
+            perWorkPin = DefaultSourcePolicy.pinAfterEntry(
+                target.sourceId, target.fromSourceContext, storedPin,
+            ),
+            globalPreference = freshSettings.preferredSourceId,
+        )
         val seed = seedManga
         val baseSourceId = seed?.sourceId
         val baseUrl = seed?.url
@@ -375,7 +408,9 @@ fun WorkScreen(
             val resolved = WorkCopyResolver.resolve(
                 base = baseCandidate,
                 candidates = outcomes.mapNotNull { it.candidate },
-                pinnedSourceId = if (manualSource == null) pinnedSource else null,
+                // The entry-aware pin (Fix 1): the deep check and the
+                // most-chapters rule must not override the primary source.
+                pinnedSourceId = if (manualSource == null) effectivePin else null,
             )
             // ONE atomic swap: the verified copy list. Chapter upgrades are
             // applied by the display effect below, also as a single swap.
