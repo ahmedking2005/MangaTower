@@ -973,7 +973,7 @@ private fun SourceManagementSection(
                             onClick = {
                                 menuFor = null
                                 onOpenCaptcha(
-                                    com.ahmed.mangatower.ui.CaptchaTarget(sourceId, source.baseUrl),
+                                    com.ahmed.mangatower.ui.CaptchaTarget(sourceId, source.verificationUrl),
                                 )
                             },
                         )
