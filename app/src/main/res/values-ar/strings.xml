@@ -172,6 +172,13 @@
     <string name="sources_preferred">المصدر المفضل</string>
     <string name="sources_preferred_auto">تلقائي (الأكثر فصولًا يفوز)</string>
     <string name="sources_note">كل المصادر تعمل افتراضيًا. إيقاف مصدر يزيله من البحث وآخر التحديثات وفحص الأعمال.</string>
+    <string name="source_mode_title">وضع المصادر</string>
+    <string name="source_mode_desc">اختر مجموعة المصادر المستخدمة في التصفح والبحث وفحص الأعمال. مفضلتك وتقدمك والمصادر المثبتة لا تتأثر أبدًا.</string>
+    <string name="source_mode_all">الكل</string>
+    <string name="source_mode_extended">المكتبة الموسّعة</string>
+    <string name="source_mode_alternative">المكتبة البديلة</string>
+    <string name="source_mode_app">مصادر التطبيق</string>
+    <string name="work_source_outside_mode">هذا المصدر خارج وضع المصادر الحالي — يظهر لأنه مصدر هذا العمل.</string>
     <string name="sources_verify">تحقق</string>
     <string name="read">اقرأ</string>
     <string name="reader_prev_chapter">الفصل السابق</string>
@@ -478,4 +485,11 @@
     <string name="ext_update_done">تم تحديث %1$d من المصادر</string>
     <string name="ext_update_failed_some">فشل تحديث %1$d — تم الاحتفاظ بالإصدارات السابقة</string>
     <string name="ext_update_check_failed">فشل التحقق من تحديثات المصادر</string>
+    <string name="ext_loading">جارٍ تحميل المصادر…</string>
+    <string name="ext_loaded_count">تم تحميل %1$d من %2$d مصدرًا</string>
+    <string name="ext_load_failed_count">تعذّر تحميل %1$d من الحزم</string>
+    <string name="ext_load_details_action">التفاصيل</string>
+    <string name="ext_load_details_title">تفاصيل تحميل المصادر</string>
+    <string name="ext_load_all_ok">كل الحزم محمّلة وتعمل</string>
+    <string name="ext_load_failed_heading">الحزم التي تعذّر تحميلها</string>
 </resources>

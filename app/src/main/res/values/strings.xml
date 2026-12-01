@@ -172,6 +172,13 @@
     <string name="sources_preferred">Preferred source</string>
     <string name="sources_preferred_auto">Auto (most chapters wins)</string>
     <string name="sources_note">All sources are on by default. Turning one off removes it from search, latest and work checks.</string>
+    <string name="source_mode_title">Source mode</string>
+    <string name="source_mode_desc">Choose which source set browsing, search and work checks use. Your favourites, progress and pinned sources are never affected.</string>
+    <string name="source_mode_all">All</string>
+    <string name="source_mode_extended">Extended library</string>
+    <string name="source_mode_alternative">Alternative library</string>
+    <string name="source_mode_app">App sources</string>
+    <string name="work_source_outside_mode">This source is outside the current source mode — it is shown because it is this work\'s source.</string>
     <string name="sources_verify">Verify</string>
     <string name="read">Read</string>
     <string name="reader_prev_chapter">Previous chapter</string>
@@ -478,4 +485,11 @@
     <string name="ext_update_done">Updated %1$d sources</string>
     <string name="ext_update_failed_some">%1$d updates failed — the previous versions were kept</string>
     <string name="ext_update_check_failed">Source update check failed</string>
+    <string name="ext_loading">Loading sources…</string>
+    <string name="ext_loaded_count">Loaded %1$d of %2$d sources</string>
+    <string name="ext_load_failed_count">%1$d packages failed to load</string>
+    <string name="ext_load_details_action">Details</string>
+    <string name="ext_load_details_title">Source loading details</string>
+    <string name="ext_load_all_ok">All packages loaded and working</string>
+    <string name="ext_load_failed_heading">Failed packages</string>
 </resources>
