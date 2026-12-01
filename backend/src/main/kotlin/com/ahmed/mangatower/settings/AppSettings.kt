@@ -1,6 +1,7 @@
 package com.ahmed.mangatower.settings
 
 import com.ahmed.mangatower.config.CustomSourceDef
+import com.ahmed.mangatower.config.SourceMode
 import kotlinx.serialization.Serializable
 
 /** Reader page direction / layout, per Ahmed's settings spec. */
@@ -144,6 +145,12 @@ data class AppSettings(
     val extensionUpdatesAvailable: Int = 0,
     /** Bulk extension-update check: last time the repo index was polled. */
     val extensionLastCheckMillis: Long = 0,
+    // ---- v2.1 source modes ----
+    /** Which source set(s) browsing / search / work checks use. ALL is
+     *  the default (and the pre-v2.1 behaviour): every set is visible.
+     *  Switching modes never touches pins, favourites or progress —
+     *  those are keyed by work, not by set. */
+    val sourceMode: SourceMode = SourceMode.ALL,
     // ---- v1.4.0 ----
     /** Downloads-tab storage bar hidden permanently by the user (the ✕ on
      *  the bar itself). Reversible only from Settings → Storage. */

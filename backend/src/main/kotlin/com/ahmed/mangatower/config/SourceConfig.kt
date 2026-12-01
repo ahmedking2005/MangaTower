@@ -41,8 +41,17 @@ data class SourceConfig(
      *  "ar" — every built-in source is an Arabic-translation site. Null =
      *  unknown (user-added custom sources). */
     val language: String? = "ar",
+    /** Which source set this entry belongs to (v2.1 stage 3): the
+     *  [SourceLibrary] config value — "app" for the original built-ins
+     *  (and the default for older config files), "alt" for the
+     *  alternative set re-implemented in v2.1. Extension sources do not
+     *  live in this config; they are always [SourceLibrary.EXTENDED]. */
+    val library: String = SourceLibrary.APP.configValue,
     val notes: String? = null,
 ) {
+    /** The parsed source set of this entry (never fails: unknown → APP). */
+    @kotlinx.serialization.Transient
+    val librarySet: SourceLibrary = SourceLibrary.fromConfig(library)
     /** Index of the domain currently in use; the registry moves it on failure. */
     @kotlinx.serialization.Transient
     var activeDomainIndex: Int = 0
