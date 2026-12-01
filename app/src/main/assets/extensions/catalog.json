@@ -1,0 +1,617 @@
+[
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.all.fastestmanga",
+  "versionCode": 106062,
+  "versionName": "1.6.62",
+  "assetFile": "tachiyomi-all.fastestmanga-v1.6.62.apk",
+  "needsCaptcha": false,
+  "sources": [
+   {
+    "id": "8174656475860495815",
+    "name": "Fastest Manga",
+    "language": "ar",
+    "homeUrl": "https://www.fastestmanga.com/ar"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.all.mangaclub",
+  "versionCode": 106000,
+  "versionName": "1.6.0",
+  "assetFile": "tachiyomi-all.mangaclub-v1.6.0.apk",
+  "needsCaptcha": false,
+  "sources": [
+   {
+    "id": "224439213405552464",
+    "name": "Manga Club",
+    "language": "ar",
+    "homeUrl": "https://www.mangaclub.net"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.all.mangamulti",
+  "versionCode": 106002,
+  "versionName": "1.6.2",
+  "assetFile": "tachiyomi-all.mangamulti-v1.6.2.apk",
+  "needsCaptcha": false,
+  "sources": [
+   {
+    "id": "4120878138151019796",
+    "name": "Manga Multi",
+    "language": "ar",
+    "homeUrl": "https://www.mangamulti.com"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.all.namicomi",
+  "versionCode": 106003,
+  "versionName": "1.6.3",
+  "assetFile": "tachiyomi-all.namicomi-v1.6.3.apk",
+  "needsCaptcha": false,
+  "sources": [
+   {
+    "id": "7830959603474646022",
+    "name": "NamiComi",
+    "language": "ar",
+    "homeUrl": "https://namicomi.com"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.all.yskcomics",
+  "versionCode": 106003,
+  "versionName": "1.6.3",
+  "assetFile": "tachiyomi-all.yskcomics-v1.6.3.apk",
+  "needsCaptcha": false,
+  "sources": [
+   {
+    "id": "9170389107417152397",
+    "name": "YSK Comics",
+    "language": "ar",
+    "homeUrl": "https://www.ysk-comics.com"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.ariatoon",
+  "versionCode": 106002,
+  "versionName": "1.6.2",
+  "assetFile": "tachiyomi-ar.ariatoon-v1.6.2.apk",
+  "needsCaptcha": false,
+  "sources": [
+   {
+    "id": "8156789703798131884",
+    "name": "AriaToon",
+    "language": "ar",
+    "homeUrl": "https://ariatoon.com"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.azora",
+  "versionCode": 106075,
+  "versionName": "1.6.75",
+  "assetFile": "tachiyomi-ar.azora-v1.6.75.apk",
+  "needsCaptcha": false,
+  "sources": [
+   {
+    "id": "2482399499047903203",
+    "name": "Azora",
+    "language": "ar",
+    "homeUrl": "https://azorafly.com"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.comicsgate",
+  "versionCode": 106001,
+  "versionName": "1.6.1",
+  "assetFile": "tachiyomi-ar.comicsgate-v1.6.1.apk",
+  "needsCaptcha": false,
+  "sources": [
+   {
+    "id": "8305275160230214656",
+    "name": "ComicsGate",
+    "language": "ar",
+    "homeUrl": "https://www.comicsgate.net"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.comicverse",
+  "versionCode": 106023,
+  "versionName": "1.6.23",
+  "assetFile": "tachiyomi-ar.comicverse-v1.6.23.apk",
+  "needsCaptcha": false,
+  "sources": [
+   {
+    "id": "7487319247633385575",
+    "name": "Comic Verse",
+    "language": "ar",
+    "homeUrl": "https://arcomixverse.blogspot.com"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.despairmanga",
+  "versionCode": 106003,
+  "versionName": "1.6.3",
+  "assetFile": "tachiyomi-ar.despairmanga-v1.6.3.apk",
+  "needsCaptcha": false,
+  "sources": [
+   {
+    "id": "886527590434722171",
+    "name": "Despair Manga",
+    "language": "ar",
+    "homeUrl": "https://despair-world.com"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.hizomanga",
+  "versionCode": 106063,
+  "versionName": "1.6.63",
+  "assetFile": "tachiyomi-ar.hizomanga-v1.6.63.apk",
+  "needsCaptcha": false,
+  "sources": [
+   {
+    "id": "4177563748162518441",
+    "name": "Hizo Manga",
+    "language": "ar",
+    "homeUrl": "https://hizomanga.net"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.kawiimanga",
+  "versionCode": 106005,
+  "versionName": "1.6.5",
+  "assetFile": "tachiyomi-ar.kawiimanga-v1.6.5.apk",
+  "needsCaptcha": false,
+  "sources": [
+   {
+    "id": "5037404094705788694",
+    "name": "Kawii Manga",
+    "language": "ar",
+    "homeUrl": "https://kawaiimanga.org"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.lavascans",
+  "versionCode": 106003,
+  "versionName": "1.6.3",
+  "assetFile": "tachiyomi-ar.lavascans-v1.6.3.apk",
+  "needsCaptcha": false,
+  "sources": [
+   {
+    "id": "3209001028102012989",
+    "name": "Lava Scans",
+    "language": "ar",
+    "homeUrl": "https://lavascans.com"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.lonertranslations",
+  "versionCode": 106019,
+  "versionName": "1.6.19",
+  "assetFile": "tachiyomi-ar.lonertranslations-v1.6.19.apk",
+  "needsCaptcha": false,
+  "sources": [
+   {
+    "id": "323105186892383931",
+    "name": "Loner Translations",
+    "language": "ar",
+    "homeUrl": "https://loner-tl.blogspot.com"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.manga3asq",
+  "versionCode": 106067,
+  "versionName": "1.6.67",
+  "assetFile": "tachiyomi-ar.manga3asq-v1.6.67.apk",
+  "needsCaptcha": false,
+  "sources": [
+   {
+    "id": "1073624495230267708",
+    "name": "مانجا العاشق",
+    "language": "ar",
+    "homeUrl": "https://3asq.online"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.mangaailand",
+  "versionCode": 106019,
+  "versionName": "1.6.19",
+  "assetFile": "tachiyomi-ar.mangaailand-v1.6.19.apk",
+  "needsCaptcha": false,
+  "sources": [
+   {
+    "id": "7109397520501699498",
+    "name": "Manga Ai Land",
+    "language": "ar",
+    "homeUrl": "https://manga-ai-land.blogspot.com"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.mangaorigin",
+  "versionCode": 106001,
+  "versionName": "1.6.1",
+  "assetFile": "tachiyomi-ar.mangaorigin-v1.6.1.apk",
+  "needsCaptcha": false,
+  "sources": [
+   {
+    "id": "4359631801518093704",
+    "name": "Manga Origin",
+    "language": "ar",
+    "homeUrl": "https://teammangaorigin.blogspot.com"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.mangastarz",
+  "versionCode": 106073,
+  "versionName": "1.6.73",
+  "assetFile": "tachiyomi-ar.mangastarz-v1.6.73.apk",
+  "needsCaptcha": false,
+  "sources": [
+   {
+    "id": "6058166507489091982",
+    "name": "Manga Starz",
+    "language": "ar",
+    "homeUrl": "https://starzmanga.net"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.mangaswat",
+  "versionCode": 106065,
+  "versionName": "1.6.65",
+  "assetFile": "tachiyomi-ar.mangaswat-v1.6.65.apk",
+  "needsCaptcha": false,
+  "sources": [
+   {
+    "id": "7657007209499352344",
+    "name": "MangaSwat",
+    "language": "ar",
+    "homeUrl": "https://meshmanga.com"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.mangatales",
+  "versionCode": 106006,
+  "versionName": "1.6.6",
+  "assetFile": "tachiyomi-ar.mangatales-v1.6.6.apk",
+  "needsCaptcha": false,
+  "sources": [
+   {
+    "id": "5218550345649535189",
+    "name": "Manga Tales",
+    "language": "ar",
+    "homeUrl": "https://www.mangatales.com"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.mangatik",
+  "versionCode": 106002,
+  "versionName": "1.6.2",
+  "assetFile": "tachiyomi-ar.mangatik-v1.6.2.apk",
+  "needsCaptcha": false,
+  "sources": [
+   {
+    "id": "7080835850401649994",
+    "name": "MangaTik",
+    "language": "ar",
+    "homeUrl": "https://mangatik.com"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.mangatime",
+  "versionCode": 106003,
+  "versionName": "1.6.3",
+  "assetFile": "tachiyomi-ar.mangatime-v1.6.3.apk",
+  "needsCaptcha": false,
+  "sources": [
+   {
+    "id": "215553151312092548",
+    "name": "MangaTime",
+    "language": "ar",
+    "homeUrl": "https://mangatime.org"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.nijitranslations",
+  "versionCode": 106062,
+  "versionName": "1.6.62",
+  "assetFile": "tachiyomi-ar.nijitranslations-v1.6.62.apk",
+  "needsCaptcha": false,
+  "sources": [
+   {
+    "id": "2102294221965772686",
+    "name": "Niji Translations",
+    "language": "ar",
+    "homeUrl": "https://niji-translations.com"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.oduto",
+  "versionCode": 106002,
+  "versionName": "1.6.2",
+  "assetFile": "tachiyomi-ar.oduto-v1.6.2.apk",
+  "needsCaptcha": false,
+  "sources": [
+   {
+    "id": "1862668423724227387",
+    "name": "Oduto",
+    "language": "ar",
+    "homeUrl": "https://nb19u.blogspot.com"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.onma",
+  "versionCode": 106002,
+  "versionName": "1.6.2",
+  "assetFile": "tachiyomi-ar.onma-v1.6.2.apk",
+  "needsCaptcha": false,
+  "sources": [
+   {
+    "id": "335499577904379512",
+    "name": "مانجا اون لاين",
+    "language": "ar",
+    "homeUrl": "https://www.onma.me"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.reuomanga",
+  "versionCode": 106019,
+  "versionName": "1.6.19",
+  "assetFile": "tachiyomi-ar.reuomanga-v1.6.19.apk",
+  "needsCaptcha": false,
+  "sources": [
+   {
+    "id": "1743225368606160379",
+    "name": "REUO MANGA",
+    "language": "ar",
+    "homeUrl": "https://mgadoji.blogspot.com"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.rocksmanga",
+  "versionCode": 106061,
+  "versionName": "1.6.61",
+  "assetFile": "tachiyomi-ar.rocksmanga-v1.6.61.apk",
+  "needsCaptcha": false,
+  "sources": [
+   {
+    "id": "3301038340499911137",
+    "name": "Rocks Manga",
+    "language": "ar",
+    "homeUrl": "https://rocksmanga.com"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.teamx",
+  "versionCode": 106035,
+  "versionName": "1.6.35",
+  "assetFile": "tachiyomi-ar.teamx-v1.6.35.apk",
+  "needsCaptcha": false,
+  "sources": [
+   {
+    "id": "4110737012647435874",
+    "name": "Team X",
+    "language": "ar",
+    "homeUrl": "https://olympustaff.com"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.xsanomanga",
+  "versionCode": 106019,
+  "versionName": "1.6.19",
+  "assetFile": "tachiyomi-ar.xsanomanga-v1.6.19.apk",
+  "needsCaptcha": false,
+  "sources": [
+   {
+    "id": "6170348197605244575",
+    "name": "XSano Manga",
+    "language": "ar",
+    "homeUrl": "https://www.xsano-manga.com"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.yokai",
+  "versionCode": 106021,
+  "versionName": "1.6.21",
+  "assetFile": "tachiyomi-ar.yokai-v1.6.21.apk",
+  "needsCaptcha": false,
+  "sources": [
+   {
+    "id": "4337506350787725909",
+    "name": "Yokai",
+    "language": "ar",
+    "homeUrl": "https://yokai-team.blogspot.com"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.alkhariqun",
+  "versionCode": 106000,
+  "versionName": "1.6.0",
+  "assetFile": "tachiyomi-ar.alkhariqun-v1.6.0.apk",
+  "needsCaptcha": true,
+  "sources": [
+   {
+    "id": "7404661068058856786",
+    "name": "Alkhariqun",
+    "language": "ar",
+    "homeUrl": "https://skrolls.alkhariqun.com"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.anyonemanga",
+  "versionCode": 106063,
+  "versionName": "1.6.63",
+  "assetFile": "tachiyomi-ar.anyonemanga-v1.6.63.apk",
+  "needsCaptcha": true,
+  "sources": [
+   {
+    "id": "2056490261402651047",
+    "name": "Anyone Manga",
+    "language": "ar",
+    "homeUrl": "https://anyonemanga.com"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.areamanga",
+  "versionCode": 106005,
+  "versionName": "1.6.5",
+  "assetFile": "tachiyomi-ar.areamanga-v1.6.5.apk",
+  "needsCaptcha": true,
+  "sources": [
+   {
+    "id": "8112280317896333809",
+    "name": "أريا مانجا",
+    "language": "ar",
+    "homeUrl": "https://ar.kenmanga.com"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.detectiveconanar",
+  "versionCode": 106065,
+  "versionName": "1.6.65",
+  "assetFile": "tachiyomi-ar.detectiveconanar-v1.6.65.apk",
+  "needsCaptcha": true,
+  "sources": [
+   {
+    "id": "5702082694566979718",
+    "name": "شبكة كونان العربية",
+    "language": "ar",
+    "homeUrl": "https://manga.detectiveconanar.com"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.hijala",
+  "versionCode": 106006,
+  "versionName": "1.6.6",
+  "assetFile": "tachiyomi-ar.hijala-v1.6.6.apk",
+  "needsCaptcha": true,
+  "sources": [
+   {
+    "id": "917436262447415426",
+    "name": "Hijala",
+    "language": "ar",
+    "homeUrl": "https://hijala.com"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.mangadar",
+  "versionCode": 106003,
+  "versionName": "1.6.3",
+  "assetFile": "tachiyomi-ar.mangadar-v1.6.3.apk",
+  "needsCaptcha": true,
+  "sources": [
+   {
+    "id": "3975276517041363504",
+    "name": "MangaDar",
+    "language": "ar",
+    "homeUrl": "https://mangadar.com"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.mangatek",
+  "versionCode": 106014,
+  "versionName": "1.6.14",
+  "assetFile": "tachiyomi-ar.mangatek-v1.6.14.apk",
+  "needsCaptcha": true,
+  "sources": [
+   {
+    "id": "1011491016492324749",
+    "name": "MangaTek",
+    "language": "ar",
+    "homeUrl": "https://mangatek.com"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.stellarsaber",
+  "versionCode": 106035,
+  "versionName": "1.6.35",
+  "assetFile": "tachiyomi-ar.stellarsaber-v1.6.35.apk",
+  "needsCaptcha": true,
+  "sources": [
+   {
+    "id": "2142158598125421915",
+    "name": "StellarSaber",
+    "language": "ar",
+    "homeUrl": "https://stellarsaber.pro"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.mangalink",
+  "versionCode": 106067,
+  "versionName": "1.6.67",
+  "assetFile": "tachiyomi-ar.mangalink-v1.6.67.apk",
+  "needsCaptcha": true,
+  "sources": [
+   {
+    "id": "3568795724496898351",
+    "name": "مانجا لينك",
+    "language": "ar",
+    "homeUrl": "https://link-manga.net"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.dilar",
+  "versionCode": 106023,
+  "versionName": "1.6.23",
+  "assetFile": "tachiyomi-ar.dilar-v1.6.23.apk",
+  "needsCaptcha": false,
+  "sources": [
+   {
+    "id": "7634600808243438399",
+    "name": "Dilar",
+    "language": "ar",
+    "homeUrl": "https://dilar.tube"
+   }
+  ]
+ },
+ {
+  "packageName": "eu.kanade.tachiyomi.extension.ar.mangalek",
+  "versionCode": 106076,
+  "versionName": "1.6.76",
+  "assetFile": "tachiyomi-ar.mangalek-v1.6.76.apk",
+  "needsCaptcha": true,
+  "sources": [
+   {
+    "id": "918460697583900080",
+    "name": "مانجا ليك",
+    "language": "ar",
+    "homeUrl": "https://mangalik.net"
+   }
+  ]
+ }
+]

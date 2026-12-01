@@ -165,6 +165,14 @@ fun AppRoot(container: AppContainer) {
             }
         }
     }
+    // ---- extension source update check (v2.0): silent, at most once a
+    // day; the result only drives the Sources badge count in settings. ----
+    LaunchedEffect(Unit) {
+        val now = System.currentTimeMillis()
+        if (now - settings.extensionLastCheckMillis > 24 * 3_600_000L) {
+            runCatching { container.extensionUpdateService.check() }
+        }
+    }
 
     MangaTowerTheme(settings) {
         var tab by remember {
@@ -707,11 +715,30 @@ private fun GlassBottomBar(tab: Tab, onSelect: (Tab) -> Unit, settings: com.ahme
                         .padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Icon(
-                        icon, label,
-                        tint = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(23.dp),
-                    )
+                    Box(contentAlignment = Alignment.TopEnd) {
+                        Icon(
+                            icon, label,
+                            tint = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(23.dp),
+                        )
+                        if (itemTab == Tab.SOURCES && settings.extensionUpdatesAvailable > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .size(15.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(accent),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    settings.extensionUpdatesAvailable.toString(),
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
                     Spacer(Modifier.height(2.dp))
                     Text(
                         label,

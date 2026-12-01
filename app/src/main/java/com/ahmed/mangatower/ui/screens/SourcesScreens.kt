@@ -33,6 +33,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -69,8 +70,10 @@ import java.util.Locale
 /** Display name of a source's content language, in the UI locale. */
 @Composable
 private fun sourceLanguageLabel(container: AppContainer, sourceId: String): String {
+    // Extension sources (v2.0) are not in the registry config; the bundled
+    // set is Arabic-only by construction.
     val code = container.registry.config.sources.firstOrNull { it.id == sourceId }?.language
-        ?: return "—"
+        ?: if (sourceId.startsWith("ext-")) "ar" else return "—"
     val uiLocale = LocalConfiguration.current.locales[0]
     return Locale.forLanguageTag(code).getDisplayLanguage(uiLocale).ifBlank { code }
 }
@@ -88,13 +91,16 @@ fun SourcesScreen(
     onSearch: () -> Unit,
     onOpenSource: (String) -> Unit,
 ) {
-    val sources = remember(settings.sourceEnabled, settings.sourceOrder) { container.enabledSources() }
+    // Recompose when the background extension load lands (v2.0).
+    val bridges by container.extensionBridges.collectAsState()
+    val sources = remember(settings.sourceEnabled, settings.sourceOrder, bridges) { container.enabledSources() }
     val accent = accentColor(
         settings.themeColor,
         settings.themeMode == com.ahmed.mangatower.settings.ThemeMode.DARK,
     )
     Column(Modifier.fillMaxSize()) {
         TabTopBar(stringResource(R.string.tab_sources), settings, onSearch, stringResource(R.string.search_hint))
+        ExtensionUpdateCard(container, settings)
         if (sources.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(

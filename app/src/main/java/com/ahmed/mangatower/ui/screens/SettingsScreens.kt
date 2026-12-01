@@ -188,6 +188,14 @@ fun SettingsHubScreen(
                         Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(14.dp))
                         Text(label, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                        if (section == SettingsSection.SOURCES && settings.extensionUpdatesAvailable > 0) {
+                            Text(
+                                settings.extensionUpdatesAvailable.toString(),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        }
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -771,7 +779,9 @@ private fun SourceManagementSection(
 ) {
     val scope = rememberCoroutineScope()
     val health by container.healthStore.state.collectAsState()
-    var order by remember(settings.sourceOrder) {
+    // Re-derive the row list when the background extension load lands (v2.0).
+    val bridges by container.extensionBridges.collectAsState()
+    var order by remember(settings.sourceOrder, bridges) {
         mutableStateOf(
             container.orderedSources().map { it.id },
         )
@@ -795,6 +805,7 @@ private fun SourceManagementSection(
     }
 
     Column(Modifier.verticalScroll(rememberScrollState())) {
+        ExtensionUpdateCard(container, settings)
         Text(
             stringResource(R.string.sources_preferred),
             fontWeight = FontWeight.SemiBold,
