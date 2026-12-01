@@ -821,7 +821,7 @@ fun WorkScreen(
                                 if (copy.needsCaptcha || copy.challengeHit) {
                                     val source = container.sourceById(copy.sourceId)
                                     if (source != null) {
-                                        onOpenCaptcha(CaptchaTarget(copy.sourceId, source.baseUrl))
+                                        onOpenCaptcha(CaptchaTarget(copy.sourceId, source.verificationUrl))
                                     }
                                 }
                                 manualSource = copy.sourceId
@@ -839,7 +839,7 @@ fun WorkScreen(
                             settings = settings,
                             onClick = {
                                 val source = container.sourceById(sid)
-                                if (source != null) onOpenCaptcha(CaptchaTarget(sid, source.baseUrl))
+                                if (source != null) onOpenCaptcha(CaptchaTarget(sid, source.verificationUrl))
                             },
                         )
                     }
@@ -1009,7 +1009,7 @@ fun WorkScreen(
                             Button(onClick = {
                                 val sid = displaySourceId!!
                                 val source = container.sourceById(sid)
-                                if (source != null) onOpenCaptcha(CaptchaTarget(sid, source.baseUrl))
+                                if (source != null) onOpenCaptcha(CaptchaTarget(sid, source.verificationUrl))
                             }) { Text(stringResource(R.string.work_verify_source)) }
                         }
                     }
