@@ -18,7 +18,13 @@ import org.jsoup.nodes.Element
 data class MadaraConfig(
     /** Path segment that prefixes manga pages: "$base/<mangaPath>/<slug>/". */
     val mangaPath: String = "manga",
-    /** Chapters are loaded through wp-admin/admin-ajax.php (action=manga_get_chapters). */
+    /** Path of the archive/listing page used for latest updates, when it
+     *  differs from [mangaPath] (Hizo Manga: series live under /content/<id>
+     *  but the archive lives at /series/). Null = same as [mangaPath]. */
+    val listingPath: String? = null,
+    /** The theme lazy-loads chapters through wp-admin/admin-ajax.php
+     *  (action=manga_get_chapters), which returns the WHOLE chapter list in
+     *  one response — used FIRST, before any pagination (v1.4.3). */
     val chaptersViaAdminAjax: Boolean = false,
     val itemSelector: String = "div.page-item-detail",
     val titleSelector: String = "div.post-title a, h3.h5 a, div.post-title h3 a",
@@ -51,8 +57,9 @@ open class MadaraSource(
     }
 
     override suspend fun latestUpdates(page: Int): List<Manga> {
-        val url = if (page <= 1) "$baseUrl/${madara.mangaPath}/?m_orderby=latest"
-                  else "$baseUrl/${madara.mangaPath}/page/$page/?m_orderby=latest"
+        val path = madara.listingPath ?: madara.mangaPath
+        val url = if (page <= 1) "$baseUrl/$path/?m_orderby=latest"
+                  else "$baseUrl/$path/page/$page/?m_orderby=latest"
         return parseListing(getDoc(url))
     }
 
@@ -143,6 +150,17 @@ open class MadaraSource(
     override suspend fun chapterList(mangaUrl: String): List<Chapter> {
         val active = onActiveDomain(mangaUrl)
         val doc = getDoc(active)
+        // v1.4.3 (the Tachiyomi/Mihon pattern for huge chapter lists):
+        // where the theme offers a BULK one-shot fetch — wp-manga's
+        // admin-ajax action=manga_get_chapters returns the entire list in
+        // a single response — use it INSTEAD of walking pages. Only when
+        // it yields nothing do we fall back to inline + pagination below.
+        var bulkTried = false
+        if (madara.chaptersViaAdminAjax) {
+            bulkTried = true
+            val bulk = runCatching { fetchChaptersBulk(doc, active) }.getOrDefault(emptyList())
+            if (bulk.isNotEmpty()) return bulk
+        }
         var chapters = parseChapters(doc)
         var chapterDoc = doc
         if (chapters.isEmpty()) {
@@ -162,35 +180,46 @@ open class MadaraSource(
             // div.pagination a[data-page], and the remaining pages come
             // from the same ajax endpoint as POST ajax/chapters/?t=<page>.
             // Fetch them all (Keiyoushi's 2026-10-24 3asq fix) instead of
-            // silently truncating the list at the first page.
+            // silently truncating the list at the first page. The walk
+            // stops on EXHAUSTION — a page that adds no new chapter —
+            // not on an arbitrary page cap.
             val totalPages = madaraChapterListPages(chapterDoc)
             if (totalPages > 1) {
                 val merged = LinkedHashMap<String, Chapter>()
                 chapters.forEach { merged[it.url] = it }
-                for (p in 2..minOf(totalPages, MAX_CHAPTER_LIST_PAGES)) {
+                var p = 2
+                while (p <= totalPages && p <= MAX_CHAPTER_LIST_PAGES) {
+                    val before = merged.size
                     runCatching {
                         val pageDoc = org.jsoup.Jsoup.parse(
                             postFormHtml("${active.trimEnd('/')}/ajax/chapters/?t=$p", emptyMap(), active), active,
                         )
                         parseChapters(pageDoc).forEach { merged.putIfAbsent(it.url, it) }
                     }
+                    if (merged.size == before) break
+                    p++
                 }
                 chapters = merged.values.toList()
             }
         }
-        if (chapters.isEmpty() && madara.chaptersViaAdminAjax) {
-            val postId = doc.selectFirst("[data-id]")?.attr("data-id")
-                ?: Regex("""manga_id["']?\s*[:=]\s*["']?(\d+)""").find(doc.html())?.groupValues?.get(1)
-            if (postId != null) {
-                val html = postFormHtml(
-                    "$baseUrl/wp-admin/admin-ajax.php",
-                    mapOf("action" to "manga_get_chapters", "manga" to postId),
-                    active,
-                )
-                chapters = parseChapters(org.jsoup.Jsoup.parse(html, baseUrl))
-            }
+        if (chapters.isEmpty() && madara.chaptersViaAdminAjax && !bulkTried) {
+            chapters = runCatching { fetchChaptersBulk(doc, active) }.getOrDefault(emptyList())
         }
         return chapters
+    }
+
+    /** wp-manga's bulk chapter endpoint: one admin-ajax POST returns the
+     *  series' ENTIRE chapter list. Empty when the theme doesn't offer it. */
+    private suspend fun fetchChaptersBulk(doc: Document, active: String): List<Chapter> {
+        val postId = doc.selectFirst("[data-id]")?.attr("data-id")
+            ?: Regex("""manga_id["']?\s*[:=]\s*["']?(\d+)""").find(doc.html())?.groupValues?.get(1)
+            ?: return emptyList()
+        val html = postFormHtml(
+            "$baseUrl/wp-admin/admin-ajax.php",
+            mapOf("action" to "manga_get_chapters", "manga" to postId),
+            active,
+        )
+        return parseChapters(org.jsoup.Jsoup.parse(html, baseUrl))
     }
 
     protected open fun parseChapters(doc: Document): List<Chapter> {
@@ -270,8 +299,11 @@ open class MadaraSource(
     }
 
     private companion object {
-        /** Safety cap for chapter-list pagination (3asq's longest: 14). */
-        const val MAX_CHAPTER_LIST_PAGES = 100
+        /** Runaway guard for chapter-list pagination — NOT a content cap:
+         *  the walk stops on exhaustion (a page adding no new chapter)
+         *  long before this. 500 pages × ~50 chapters ≈ 25,000 chapters,
+         *  far beyond any real series (3asq's longest walk: 14 pages). */
+        const val MAX_CHAPTER_LIST_PAGES = 500
     }
 }
 

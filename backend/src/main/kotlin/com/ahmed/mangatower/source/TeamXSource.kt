@@ -118,31 +118,42 @@ class TeamXSource(config: SourceConfig, http: MangaHttpClient) : AbstractSource(
     override suspend fun chapterList(mangaUrl: String): List<Chapter> {
         val active = onActiveDomain(mangaUrl)
         val doc = getDoc(active)
-        val slug = seriesSlugOf(active) ?: return emptyList()
-        val prefix = "$baseUrl/series/$slug/"
-        val chapters = LinkedHashMap<String, Chapter>()
-        for (a in doc.select("a[href]")) {
-            val href = a.attr("abs:href")
-            if (!href.startsWith(prefix)) continue
-            val tail = href.removePrefix(prefix).substringBefore('?').substringBefore('#').trim('/')
-            if (tail.isEmpty() || tail.contains('/')) continue
-            val number = tail.toFloatOrNull() ?: continue
-            val locked = a.hasClass("locked") || a.parent()?.hasClass("locked") == true ||
-                a.selectFirst("[class*=lock], i.fa-lock") != null ||
-                a.text().contains("🔒")
-            val url = "$prefix$tail"
-            val cleanName = a.text().trim()
-                .replace(Regex("""\s+\d+\s+(years?|months?|weeks?|days?|hours?|minutes?|seconds?)\s+ago.*$""", RegexOption.IGNORE_CASE), "")
-                .replace(Regex("""\s+قبل\s+.*$"""), "")
-                .trim()
-            chapters[url] = Chapter(
-                url = url,
-                name = cleanName.ifBlank { "الفصل $tail" },
-                number = number,
-                locked = locked,
+        seriesSlugOf(active) ?: return emptyList()
+        val seriesUrl = active.trimEnd('/')
+        // v1.4.3: the series page renders chapter CARDS (div.chapter-card)
+        // and PAGINATES them (ul.pagination → ?page=N) — the old parser
+        // read only the first page's anchors, truncating long series
+        // (Demonic Emperor: 41 shown of ~961). Keiyoushi's Team X walks
+        // every page the same way; we mirror that, merging cards (which
+        // carry number/date/locked state — locked cards have no real
+        // anchor) with the legacy anchor scan, deduped by URL.
+        var merged = mergeTeamXChapters(
+            parseTeamXChapterCards(doc, seriesUrl),
+            parseTeamXChapterAnchors(doc, seriesUrl),
+        )
+        val lastPage = teamXChapterListLastPage(doc)
+        var page = 2
+        while (page <= lastPage && page <= MAX_CHAPTER_LIST_PAGE) {
+            val pageDoc = runCatching { getDoc("$seriesUrl?page=$page") }.getOrNull() ?: break
+            val before = merged.size
+            merged = mergeTeamXChapters(
+                merged,
+                parseTeamXChapterCards(pageDoc, seriesUrl),
+                parseTeamXChapterAnchors(pageDoc, seriesUrl),
             )
+            // Exhaustion stop: a page that adds nothing new ends the walk
+            // even if the site's pagination over-reports its page count.
+            if (merged.size == before) break
+            page++
         }
-        return chapters.values.sortedByDescending { it.number ?: 0f }
+        return merged
+    }
+
+    private companion object {
+        /** Runaway guard only — the walk normally ends at the site's own
+         *  last page or on exhaustion. 1,000 pages is far beyond any real
+         *  series (961 chapters ≈ 40 pages), so this never truncates. */
+        const val MAX_CHAPTER_LIST_PAGE = 1000
     }
 
     override suspend fun pageList(chapterUrl: String): List<Page> {
@@ -165,4 +176,118 @@ class TeamXSource(config: SourceConfig, http: MangaHttpClient) : AbstractSource(
         }
         return pages
     }
+}
+
+/**
+ * Team X chapter cards (v1.4.3): `div.chapter-card` elements carrying
+ * `data-number` / `data-date` (unix seconds) attributes, the title in
+ * `div.chapter-info div.chapter-title`, and a `span.locked` badge on
+ * donation-locked cards. Unlocked cards link straight to the chapter;
+ * locked cards carry only a buy-modal anchor (`href="#"`), so their URL
+ * is synthesised from the chapter number — the reader still opens the
+ * chapter page, which itself reports the lock. Markup modelled on the
+ * real series page saved in research/olympus_series.html and on
+ * Keiyoushi's TeamX extension. Pure — unit-tested.
+ */
+internal fun parseTeamXChapterCards(doc: Document, seriesUrl: String): List<Chapter> {
+    val base = seriesUrl.trimEnd('/')
+    val prefix = "$base/"
+    return doc.select("div.chapter-card").mapNotNull { card ->
+        val anchor = card.selectFirst("a.chapter-link, a[href]")
+        val href = anchor?.attr("abs:href").orEmpty()
+        val tail = href.removePrefix(prefix).substringBefore('?').substringBefore('#').trim('/')
+        val hrefNumber = tail.takeIf { it.isNotEmpty() && !it.contains('/') }?.toFloatOrNull()
+        val numberRaw = card.attr("data-number").trim()
+        val number = numberRaw.toFloatOrNull()
+            ?: card.selectFirst(".chapter-number")?.text()?.let { txt ->
+                Regex("""\d+(?:\.\d+)?""").find(txt)?.value?.toFloatOrNull()
+            }
+            ?: hrefNumber
+            ?: return@mapNotNull null
+        val modalLocked = anchor?.attr("data-bs-toggle") == "modal"
+        val badgeLocked = card.selectFirst("span.locked") != null
+        val hrefUsable = hrefNumber != null && !modalLocked
+        val url = if (hrefUsable) "$prefix$tail" else "$base/${teamXNumberToken(numberRaw, number)}"
+        val title = card.selectFirst("div.chapter-info div.chapter-title, .chapter-title")
+            ?.text()?.trim().orEmpty()
+        Chapter(
+            url = url,
+            name = teamXChapterName(number, title),
+            number = number,
+            dateUploadMillis = card.attr("data-date").trim().toLongOrNull()?.let { it * 1000L },
+            locked = badgeLocked || modalLocked,
+        )
+    }
+}
+
+/** Legacy Team X markup: bare anchors to /series/<slug>/<number>. Pure. */
+internal fun parseTeamXChapterAnchors(doc: Document, seriesUrl: String): List<Chapter> {
+    val prefix = seriesUrl.trimEnd('/') + "/"
+    val chapters = LinkedHashMap<String, Chapter>()
+    for (a in doc.select("a[href]")) {
+        val href = a.attr("abs:href")
+        if (!href.startsWith(prefix)) continue
+        val tail = href.removePrefix(prefix).substringBefore('?').substringBefore('#').trim('/')
+        if (tail.isEmpty() || tail.contains('/')) continue
+        val number = tail.toFloatOrNull() ?: continue
+        val locked = a.hasClass("locked") || a.parent()?.hasClass("locked") == true ||
+            a.selectFirst("[class*=lock], i.fa-lock") != null ||
+            a.text().contains("🔒")
+        val url = "$prefix$tail"
+        val cleanName = a.text().trim()
+            .replace(Regex("""\s+\d+\s+(years?|months?|weeks?|days?|hours?|minutes?|seconds?)\s+ago.*$""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\s+قبل\s+.*$"""), "")
+            .trim()
+        chapters[url] = Chapter(
+            url = url,
+            name = cleanName.ifBlank { "الفصل $tail" },
+            number = number,
+            locked = locked,
+        )
+    }
+    return chapters.values.toList()
+}
+
+/**
+ * How many pages a Team X chapter list spans, from the pagination the
+ * site renders under the grid (`ul.pagination a.page-link` numeric
+ * labels; `data-page` attributes accepted too). 1 when not paginated.
+ * Pure — unit-tested.
+ */
+internal fun teamXChapterListLastPage(doc: Document): Int =
+    doc.select("ul.pagination a.page-link, .pagination a[data-page]")
+        .mapNotNull { a -> a.attr("data-page").toIntOrNull() ?: a.text().trim().toIntOrNull() }
+        .maxOrNull() ?: 1
+
+/** Merge chapter lists: first occurrence per URL wins; stable sort, newest first. Pure. */
+internal fun mergeTeamXChapters(vararg lists: List<Chapter>): List<Chapter> {
+    val byUrl = LinkedHashMap<String, Chapter>()
+    for (list in lists) for (chapter in list) byUrl.putIfAbsent(chapter.url, chapter)
+    return byUrl.values.sortedByDescending { it.number ?: 0f }
+}
+
+/** URL token for a chapter number: "7" for 7.0, the raw text otherwise. */
+internal fun teamXNumberToken(raw: String, number: Float): String {
+    val trimmed = raw.trim()
+    if (trimmed.isNotEmpty() && trimmed.toFloatOrNull() == number) {
+        return if (number % 1f == 0f) number.toInt().toString() else trimmed
+    }
+    return if (number % 1f == 0f) number.toInt().toString() else number.toString()
+}
+
+/**
+ * Chapter display name, Keiyoushi's Team X rule: «الفصل N», plus
+ * " - <title>" when the card's title is a real subtitle — not when it
+ * merely restates the number ("7", "الفصل 7", "Chapter 7", …).
+ */
+internal fun teamXChapterName(number: Float, title: String): String {
+    val numToken = if (number % 1f == 0f) number.toInt().toString() else number.toString()
+    val base = "الفصل $numToken"
+    val t = title.trim()
+    if (t.isEmpty()) return base
+    val numberVariants = setOf(
+        numToken, "الفصل $numToken", "الفصل: $numToken",
+        "Chapter $numToken", "Ch. $numToken", "#$numToken",
+    )
+    return if (t in numberVariants || t == base) base else "$base - $t"
 }
