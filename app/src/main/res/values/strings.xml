@@ -468,4 +468,14 @@
     <string name="profile_err_network">No connection — check the internet and try again</string>
     <string name="profile_err_session">Your session expired — sign in again</string>
     <string name="profile_err_generic">Something went wrong — try again</string>
+    <string name="ext_library_title">Source library</string>
+    <string name="ext_update_action">Update sources</string>
+    <string name="ext_additional_sources">Additional sources</string>
+    <string name="ext_checking">Checking for source updates…</string>
+    <string name="ext_updates_available">%1$d source updates available</string>
+    <string name="ext_updating">Updating sources… %1$d/%2$d</string>
+    <string name="ext_up_to_date">Sources are up to date</string>
+    <string name="ext_update_done">Updated %1$d sources</string>
+    <string name="ext_update_failed_some">%1$d updates failed — the previous versions were kept</string>
+    <string name="ext_update_check_failed">Source update check failed</string>
 </resources>

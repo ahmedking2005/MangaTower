@@ -468,4 +468,14 @@
     <string name="profile_err_network">لا يوجد اتصال — تحقق من الإنترنت وحاول مجددًا</string>
     <string name="profile_err_session">انتهت جلستك — سجّل الدخول مجددًا</string>
     <string name="profile_err_generic">حدث خطأ — حاول مجددًا</string>
+    <string name="ext_library_title">مكتبة المصادر</string>
+    <string name="ext_update_action">تحديث المصادر</string>
+    <string name="ext_additional_sources">مصادر إضافية</string>
+    <string name="ext_checking">جارٍ التحقق من تحديثات المصادر…</string>
+    <string name="ext_updates_available">تحديثات متاحة للمصادر: %1$d</string>
+    <string name="ext_updating">جارٍ تحديث المصادر… %1$d/%2$d</string>
+    <string name="ext_up_to_date">المصادر محدثة</string>
+    <string name="ext_update_done">تم تحديث %1$d من المصادر</string>
+    <string name="ext_update_failed_some">فشل تحديث %1$d — تم الاحتفاظ بالإصدارات السابقة</string>
+    <string name="ext_update_check_failed">فشل التحقق من تحديثات المصادر</string>
 </resources>
