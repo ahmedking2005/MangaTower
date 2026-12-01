@@ -148,6 +148,8 @@ fun ReaderScreen(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var challengeSource by remember { mutableStateOf<String?>(null) }
+    // v1.4.2: Dilar's pages come from its rendered web reader (WebView).
+    var renderUrl by remember { mutableStateOf<String?>(null) }
     var retryTick by remember { mutableStateOf(0) }
     var currentPage by remember { mutableStateOf(target.startPage) }
     var overlayVisible by remember { mutableStateOf(false) }
@@ -306,6 +308,7 @@ fun ReaderScreen(
         loading = true
         error = null
         challengeSource = null
+        renderUrl = null
         noOtherCopy = false
         pages = emptyList()
         currentPage = if (chapter.url == target.chapter.url) target.startPage else 0
@@ -348,6 +351,9 @@ fun ReaderScreen(
             throw e
         } catch (e: ChallengeRequiredException) {
             challengeSource = e.sourceId
+        } catch (e: com.ahmed.mangatower.source.DilarSessionRequiredException) {
+            // v1.4.2: hand over to the rendered web reader (RenderedReaderView).
+            if (e.renderUrl != null) renderUrl = e.renderUrl else error = "failed"
         } catch (e: ChapterLockedException) {
             error = "locked"
         } catch (e: Exception) {
@@ -515,7 +521,7 @@ fun ReaderScreen(
                     Button(
                         onClick = {
                             val source = container.sourceById(challengeSource!!)
-                            if (source != null) onOpenCaptcha(CaptchaTarget(challengeSource!!, source.baseUrl))
+                            if (source != null) onOpenCaptcha(CaptchaTarget(challengeSource!!, source.verificationUrl))
                         },
                         modifier = Modifier.padding(top = 12.dp),
                     ) { Text(stringResource(R.string.reader_verify_now)) }
@@ -529,12 +535,26 @@ fun ReaderScreen(
                     }
                 }
             }
+            renderUrl != null -> RenderedReaderView(
+                url = renderUrl!!,
+                onPages = { urls ->
+                    val referer = renderUrl!!
+                    pages = urls.mapIndexed { i, u -> ReaderPage(remote = Page(i, u, mapOf("Referer" to referer)), file = null) }
+                    renderUrl = null
+                    if (pages.isEmpty()) error = "empty"
+                },
+                onFail = {
+                    renderUrl = null
+                    error = "render_failed"
+                },
+            )
             error != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         when (error) {
                             "locked" -> stringResource(R.string.reader_locked_msg)
                             "empty" -> stringResource(R.string.reader_no_pages)
+                            "render_failed" -> stringResource(R.string.reader_prepare_failed)
                             else -> stringResource(R.string.error_load_failed)
                         },
                         color = MaterialTheme.colorScheme.onSurface,
