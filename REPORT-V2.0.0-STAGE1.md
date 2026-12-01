@@ -3,8 +3,9 @@
 Built 2026-12-01 on the v1.4.3 base. Stage 1 of the approved v2.0 plan:
 the app is now a host for remotely-updatable extension sources
 (pre-installed by default, bulk-updated from the official source
-repository), alongside the 14 built-in sources. No GitHub Release
-created (per standing instruction).
+repository), alongside the 14 built-in sources. Code push: complete
+(7 batches). GitHub Release v2.0.0: pending — see the Release section
+at the end (needs Ahmed's browser session/2FA).
 
 ## Identity (verified from the APK file itself)
 
@@ -173,17 +174,41 @@ No user-facing string mentions any upstream project: the surfaces are
 «مكتبة المصادر», «تحديث المصادر», «مصادر إضافية» (guarded by
 `ForbiddenNamesTest` over both strings.xml files).
 
-## Push status
+## Push status — DONE (7 batches, all confirmed)
 
-Code is pushed to github.com/ahmedking2005/MangaTower in batches on
-top of v1.4.3's head `bd545a7d` (per-batch results below). The 41
-bundled extension **binary** packages (3.6 MB in
+Pushed to github.com/ahmedking2005/MangaTower on top of v1.4.3's
+head `bd545a7d`; final head `cfac870a`:
+
+1. `5bdc7ca0` — gradle wiring, backend ext host logic, host interceptors
+2. `7085d421` — :extlib host implementation of the extension API
+3. `33b77460` — backend ext tests, app extension runtime + update service
+4. `d9b3308b` — UI wiring (AppRoot, Settings, Sources), extensions catalog
+5. `f315472e` — neutral UI strings (ar/en)
+6. `416f8460` — this report, build/package scripts, stage research reports
+7. `cfac870a` — repo research + smoke results
+
+The 41 bundled extension **binary** packages (3.6 MB in
 `app/src/main/assets/extensions/`) cannot travel through the
 connector's text snapshot channel and remain local-only for now —
 the catalog (`catalog.json`) and the generator script
 (`research/v2-ext/gen_catalog.py`) are pushed, so the asset set is
 fully reproducible; a git-capable push can add the binaries later.
 No `hidden/`, `signing/` or `packaging/` content is ever pushed.
+
+## GitHub Release v2.0.0 — PENDING (the only open item)
+
+Ahmed asked for the Release with the signed APK attached. It cannot
+be published from this agent: the GitHub connector exposes only
+read-only release tools (no create/upload), and the 62,097,118-byte
+APK cannot pass its text snapshot channel. Publishing therefore
+needs Ahmed's own logged-in browser session — the same route as
+v1.3.2's Release — and will likely stop at his GitHub 2FA step,
+which only he can complete. When it is published, verify the asset:
+file `MangaTower-v2.0.0.apk`, size **62,097,118 bytes**, SHA-256
+`0d14ba4a7ae6c791f00f7ec4549fd18054becd05b085046a6b9fd3cf2bb9fd18`
+(the landing site reads the latest Release live, so it picks v2.0.0
+up automatically once published). Everything else in this stage —
+build, signing, identity verification, code push — is complete.
 
 ## Honest limits
 
