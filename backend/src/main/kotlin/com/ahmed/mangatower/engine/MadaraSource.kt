@@ -144,11 +144,38 @@ open class MadaraSource(
         val active = onActiveDomain(mangaUrl)
         val doc = getDoc(active)
         var chapters = parseChapters(doc)
+        var chapterDoc = doc
         if (chapters.isEmpty()) {
             // Newer wp-manga builds lazy-load the chapter list from <mangaUrl>ajax/chapters/
             runCatching {
                 val ajaxDoc = org.jsoup.Jsoup.parse(postFormHtml("${active.trimEnd('/')}/ajax/chapters/", emptyMap(), active), active)
-                chapters = parseChapters(ajaxDoc)
+                val ajaxChapters = parseChapters(ajaxDoc)
+                if (ajaxChapters.isNotEmpty()) {
+                    chapters = ajaxChapters
+                    chapterDoc = ajaxDoc
+                }
+            }
+        }
+        if (chapters.isNotEmpty()) {
+            // Madara paginates LONG chapter lists (3asq: 50 chapters per
+            // page, 700 chapters = 14 pages): the list document ends with
+            // div.pagination a[data-page], and the remaining pages come
+            // from the same ajax endpoint as POST ajax/chapters/?t=<page>.
+            // Fetch them all (Keiyoushi's 2026-10-24 3asq fix) instead of
+            // silently truncating the list at the first page.
+            val totalPages = madaraChapterListPages(chapterDoc)
+            if (totalPages > 1) {
+                val merged = LinkedHashMap<String, Chapter>()
+                chapters.forEach { merged[it.url] = it }
+                for (p in 2..minOf(totalPages, MAX_CHAPTER_LIST_PAGES)) {
+                    runCatching {
+                        val pageDoc = org.jsoup.Jsoup.parse(
+                            postFormHtml("${active.trimEnd('/')}/ajax/chapters/?t=$p", emptyMap(), active), active,
+                        )
+                        parseChapters(pageDoc).forEach { merged.putIfAbsent(it.url, it) }
+                    }
+                }
+                chapters = merged.values.toList()
             }
         }
         if (chapters.isEmpty() && madara.chaptersViaAdminAjax) {
@@ -241,4 +268,19 @@ open class MadaraSource(
         }
         return null
     }
+
+    private companion object {
+        /** Safety cap for chapter-list pagination (3asq's longest: 14). */
+        const val MAX_CHAPTER_LIST_PAGES = 100
+    }
 }
+
+/**
+ * How many pages a Madara chapter list spans, read from the pagination the
+ * theme renders at the end of the list (`div.pagination a[data-page]`).
+ * 1 when the list is not paginated. Pure — unit-tested.
+ */
+internal fun madaraChapterListPages(doc: org.jsoup.nodes.Document): Int =
+    doc.select("div.pagination a[data-page]")
+        .mapNotNull { it.attr("data-page").toIntOrNull() }
+        .maxOrNull() ?: 1

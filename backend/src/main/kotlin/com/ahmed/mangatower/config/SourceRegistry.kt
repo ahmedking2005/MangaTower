@@ -69,6 +69,8 @@ class SourceRegistry(
             EngineType.DILAR -> com.ahmed.mangatower.source.DilarSource(sc, http)
             EngineType.ARES -> com.ahmed.mangatower.source.AresSource(sc, http)
             EngineType.PROCOMIC -> com.ahmed.mangatower.source.ProComicSource(sc, http)
+            EngineType.MANGATIME -> com.ahmed.mangatower.source.MangaTimeSource(sc, http)
+            EngineType.MANGAVERSE -> com.ahmed.mangatower.source.MangaDarSource(sc, http)
             EngineType.MADARA -> MadaraSource(sc, http, madaraConfigFor(sc.id))
             else -> throw IllegalArgumentException("Unknown engine '${sc.engine}' for source '${sc.id}'")
         }

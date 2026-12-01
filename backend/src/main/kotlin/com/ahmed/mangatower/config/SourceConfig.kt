@@ -11,6 +11,8 @@ object EngineType {
     const val DILAR = "dilar"            // dedicated parser (dilar.tube JSON API)
     const val ARES = "ares"              // dedicated parser (fl-ares.com)
     const val PROCOMIC = "procomic"      // dedicated parser (procomic.pro JSON API)
+    const val MANGATIME = "mangatime"    // dedicated parser (mangatime.org tRPC API)
+    const val MANGAVERSE = "mangaverse"  // wp-manga + MangaVerse theme (mangadar.com)
 }
 
 /**
