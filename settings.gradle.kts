@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 rootProject.name = "new-manga-app"
 include(":backend")
 include(":app")
+include(":extlib")

@@ -196,14 +196,19 @@ class MangaHttpClient(
                 }
             }
         }
-        .addInterceptor { chain ->
-            val req = chain.request().newBuilder()
-                .header("User-Agent", effectiveUserAgent())
-                .header("Accept-Language", "ar,en;q=0.8")
-                .build()
-            chain.proceed(req)
-        }
+        // Named interceptors (v2.0): the extension runtime validates the
+        // host client by interceptor class name — see HostInterceptors.kt.
+        // UserAgentInterceptor applies the same UA/Accept-Language headers
+        // the previous anonymous lambda did; the other two are pass-through.
+        .addInterceptor(UserAgentInterceptor { effectiveUserAgent() })
+        .addInterceptor(CloudflareInterceptor())
+        .addInterceptor(UncaughtExceptionInterceptor())
         .build()
+
+    /** The raw OkHttpClient, exposed for the extension runtime's
+     *  NetworkHelper.clientProvider (v2.0): extension traffic must share
+     *  this client so the cookie jar and real-device UA apply to it too. */
+    val okHttpClient: OkHttpClient get() = okHttp
 
     suspend fun getString(
         url: String, referer: String? = null, headers: Map<String, String> = emptyMap(),

@@ -138,6 +138,12 @@ data class AppSettings(
     val skippedUpdateVersion: String? = null,
     /** Update checker: last time GitHub Releases was polled. */
     val lastUpdateCheckMillis: Long = 0,
+    // ---- v2.0 extension sources ----
+    /** Bulk extension-update check: how many bundled extension packages
+     *  have a newer version in the repo index (drives the Sources badge). */
+    val extensionUpdatesAvailable: Int = 0,
+    /** Bulk extension-update check: last time the repo index was polled. */
+    val extensionLastCheckMillis: Long = 0,
     // ---- v1.4.0 ----
     /** Downloads-tab storage bar hidden permanently by the user (the ✕ on
      *  the bar itself). Reversible only from Settings → Storage. */
